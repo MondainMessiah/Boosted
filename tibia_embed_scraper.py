@@ -2,8 +2,8 @@
 
 import os
 import asyncio
+import json
 from urllib.parse import urljoin
-# The 'requests' library is no longer needed
 from playwright.async_api import async_playwright
 
 # --- CONFIGURATION ---
@@ -70,13 +70,20 @@ async def post_to_discord(request_context, data):
         ]
     }
     
+    # Manually set the headers and convert the payload to a JSON string
+    headers = {
+        "Content-Type": "application/json"
+    }
+    
     try:
-        response = await request_context.post(DISCORD_WEBHOOK_URL, data=payload)
+        # Send the raw JSON string as data
+        response = await request_context.post(DISCORD_WEBHOOK_URL, headers=headers, data=json.dumps(payload))
         if response.ok:
             print(f"Post successful! Discord responded with status code: {response.status}")
         else:
             print(f"Post failed! Discord responded with status code: {response.status}")
             print(f"Response body: {await response.text()}")
+            
     except Exception as e:
         print(f"An error occurred during the post request: {e}")
 
