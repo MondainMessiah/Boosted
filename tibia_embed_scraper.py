@@ -23,17 +23,17 @@ def scrape_tibia_data():
         page.goto(STATS_URL, wait_until="networkidle")
 
         # --- Scrape Boosted Boss Info ---
-        # Find the card that contains the "Boosted Boss" title
         boss_card = page.locator("div.card:has(h5:has-text('Boosted Boss'))")
-        boss_name = boss_card.locator("a").inner_text()
+        # A more flexible selector to get the name from the card's body
+        boss_name = boss_card.locator("div.card-body").inner_text()
         boss_thumb_url = boss_card.locator("img").get_attribute('src')
         
         print(f" -> Found Boosted Boss: {boss_name}")
 
         # --- Scrape Boosted Creature Info ---
-        # Find the card that contains the "Boosted Creature" title
         creature_card = page.locator("div.card:has(h5:has-text('Boosted Creature'))")
-        creature_name = creature_card.locator("a").inner_text()
+        # A more flexible selector to get the name from the card's body
+        creature_name = creature_card.locator("div.card-body").inner_text()
         creature_thumb_url = creature_card.locator("img").get_attribute('src')
         
         print(f" -> Found Boosted Creature: {creature_name}")
@@ -41,8 +41,8 @@ def scrape_tibia_data():
         browser.close()
         
         return {
-            "boss": {"name": boss_name, "thumb_url": boss_thumb_url},
-            "creature": {"name": creature_name, "thumb_url": creature_thumb_url}
+            "boss": {"name": boss_name.strip(), "thumb_url": boss_thumb_url},
+            "creature": {"name": creature_name.strip(), "thumb_url": creature_thumb_url}
         }
 
 def post_to_discord(data):
@@ -51,7 +51,6 @@ def post_to_discord(data):
         print("Error: DISCORD_WEBHOOK_URL not set.")
         return
 
-    # Updated payload without the HP/EXP fields
     payload = {
         "embeds": [
             {
