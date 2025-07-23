@@ -24,10 +24,12 @@ def scrape_tibia_data():
         print(f"Navigating to {BOSS_LIBRARY_URL}...")
         page.goto(BOSS_LIBRARY_URL, wait_until="networkidle")
         
-        # The boosted boss is in a row that contains a <b> tag
-        boosted_boss_row = page.locator(".TableContent tr:has(b)")
-        boss_name = boosted_boss_row.locator("b").inner_text()
-        boss_thumb_url = boosted_boss_row.locator("img").get_attribute('src')
+        # A more reliable selector: Find the table cell with the green background color.
+        boosted_boss_cell = page.locator("td[style*='background-color: #D4C0A1;']")
+        
+        # The name is the text content of this cell.
+        boss_name = boosted_boss_cell.inner_text()
+        boss_thumb_url = boosted_boss_cell.locator("img").get_attribute('src')
         
         print(f" -> Found Boosted Boss: {boss_name}")
 
