@@ -1,4 +1,4 @@
-# filename: tibia_embed_scraper.py
+# filename: tibia_daily_scraper.py
 
 import os
 import requests
@@ -13,7 +13,6 @@ DISCORD_WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL")
 # --- DISCORD EMBED COLORS ---
 COLOR_BOSS = 16435221
 COLOR_CREATURE = 3899902
-COLOR_RASHID = 1579035
 
 def get_creature_details(page, creature_url):
     print(f"  -> Navigating to {creature_url} for details...")
@@ -48,20 +47,12 @@ def scrape_tibia_data():
         creature_thumb_url = urljoin(BASE_URL, creature_card.locator('img').get_attribute('src'))
         creature_page_url = urljoin(BASE_URL, creature_card.get_attribute('href'))
         creature_hp, creature_exp = get_creature_details(page, creature_page_url)
-
-        # --- Scrape Rashid Info ---
-        rashid_section = page.locator('div:has(h2:has-text("Rashid"))')
-        rashid_p_tag = rashid_section.locator('p')
-        rashid_location = (rashid_p_tag.text_content()).split(' in ')[-1].strip('.')
-        rashid_map_url = urljoin(BASE_URL, rashid_p_tag.locator('a').get_attribute('href'))
-        rashid_map_image_url = urljoin(BASE_URL, rashid_section.locator('img').get_attribute('src'))
         
         browser.close()
         
         return {
             "boss": {"name": boss_name, "hp": boss_hp, "exp": boss_exp, "thumb_url": boss_thumb_url},
-            "creature": {"name": creature_name, "hp": creature_hp, "exp": creature_exp, "thumb_url": creature_thumb_url},
-            "rashid": {"location": rashid_location, "map_url": rashid_map_url, "map_image_url": rashid_map_image_url}
+            "creature": {"name": creature_name, "hp": creature_hp, "exp": creature_exp, "thumb_url": creature_thumb_url}
         }
 
 def post_to_discord(data):
@@ -73,8 +64,7 @@ def post_to_discord(data):
     payload = {
         "embeds": [
             {"color": COLOR_BOSS, "author": {"name": f"🟡 Boosted Boss: {data['boss']['name']}"}, "thumbnail": {"url": data['boss']['thumb_url']}, "fields": [{"name": "HP", "value": data['boss']['hp'], "inline": True}, {"name": "EXP", "value": data['boss']['exp'], "inline": True}]},
-            {"color": COLOR_CREATURE, "author": {"name": f"🔵 Boosted Creature: {data['creature']['name']}"}, "thumbnail": {"url": data['creature']['thumb_url']}, "fields": [{"name": "HP", "value": data['creature']['hp'], "inline": True}, {"name": "EXP", "value": data['creature']['exp'], "inline": True}]},
-            {"color": COLOR_RASHID, "author": {"name": "🧭 Rashid Tracker"}, "description": f"**Rashid's Location:** {data['rashid']['location']} ([Map Link]({data['rashid']['map_url']}))", "image": {"url": data['rashid']['map_image_url']}, "footer": {"text": "Visit Rashid before the day ends!"}}
+            {"color": COLOR_CREATURE, "author": {"name": f"🔵 Boosted Creature: {data['creature']['name']}"}, "thumbnail": {"url": data['creature']['thumb_url']}, "fields": [{"name": "HP", "value": data['creature']['hp'], "inline": True}, {"name": "EXP", "value": data['creature']['exp'], "inline": True}]}
         ]
     }
     
