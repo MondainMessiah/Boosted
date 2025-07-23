@@ -3,77 +3,51 @@
 import os
 import requests
 import json
-from urllib.parse import urljoin, quote
 from playwright.sync_api import sync_playwright
 
 # --- CONFIGURATION ---
-BASE_URL = "https://tibiavip.app/"
-WIKI_BASE_URL = "https://tibia.fandom.com/wiki/"
+BOSS_LIBRARY_URL = "https://www.tibia.com/library/?subtopic=boostablebosses"
+CREATURE_LIBRARY_URL = "https://www.tibia.com/library/?subtopic=creatures"
 DISCORD_WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL")
 
 # --- DISCORD EMBED COLORS ---
 COLOR_BOSS = 16435221
 COLOR_CREATURE = 3899902
 
-def get_wiki_image_url(page, creature_name):
-    """Navigates to the TibiaWiki page for a creature to find its image URL."""
-    # Format the name for the URL (e.g., "The Plasmother" -> "The_Plasmother")
-    formatted_name = quote(creature_name.replace(' ', '_'))
-    wiki_url = f"{WIKI_BASE_URL}{formatted_name}"
-    
-    print(f"  -> Navigating to {wiki_url} for image...")
-    try:
-        page.goto(wiki_url, wait_until="domcontentloaded")
-        # Find the main image within the creature's infobox
-        image_locator = page.locator("aside.portable-infobox .image img")
-        image_url = image_locator.get_attribute('src')
-        print(f"  -> Found image: {image_url}")
-        return image_url
-    except Exception as e:
-        print(f"  -> Could not retrieve image from TibiaWiki for {creature_name}. Error: {e}")
-        # Return a transparent placeholder if the wiki page or image fails
-        return "https://i.imgur.com/2PjQ33L.png"
-
-def get_creature_details(page, creature_url):
-    """Navigates to the tibiavip detail page to get HP and EXP."""
-    print(f"  -> Navigating to {creature_url} for details...")
-    try:
-        page.goto(creature_url, wait_until="domcontentloaded")
-        hp = page.locator('dt:has-text("Hitpoints") + dd').text_content()
-        exp = page.locator('dt:has-text("Experience") + dd').text_content()
-        return hp.strip(), exp.strip()
-    except Exception as e:
-        print(f"  -> Could not retrieve details for {creature_url}. Error: {e}")
-        return "?", "?"
-
 def scrape_tibia_data():
-    """Scrapes data, using TibiaWiki for all images."""
+    """Scrapes boosted boss and creature from their official library pages."""
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page()
         
-        print(f"Navigating to {BASE_URL}...")
-        page.goto(BASE_URL, wait_until="networkidle")
-
-        # --- Scrape Boss Info ---
-        boss_card = page.locator('div:has(p:has-text("Boosted Boss")) + div a')
-        boss_name = boss_card.locator('p.font-bold').text_content()
-        boss_thumb_url = get_wiki_image_url(page, boss_name) # Get image from Wiki
-        boss_page_url = urljoin(BASE_URL, boss_card.get_attribute('href'))
-        boss_hp, boss_exp = get_creature_details(page, boss_page_url)
-
-        # --- Scrape Creature Info ---
-        creature_card = page.locator('div:has(p:has-text("Boosted Creature")) + div a')
-        creature_name = creature_card.locator('p.font-bold').text_content()
-        creature_thumb_url = get_wiki_image_url(page, creature_name) # Get image from Wiki
-        creature_page_url = urljoin(BASE_URL, creature_card.get_attribute('href'))
-        creature_hp, creature_exp = get_creature_details(page, creature_page_url)
+        # --- Part 1: Scrape Boosted Boss ---
+        print(f"Navigating to {BOSS_LIBRARY_URL}...")
+        page.goto(BOSS_LIBRARY_URL, wait_until="networkidle")
         
+        # The boosted boss is in a row that contains a <b> tag
+        boosted_boss_row = page.locator(".TableContent tr:has(b)")
+        boss_name = boosted_boss_row.locator("b").inner_text()
+        boss_thumb_url = boosted_boss_row.locator("img").get_attribute('src')
+        
+        print(f" -> Found Boosted Boss: {boss_name}")
+
+        # --- Part 2: Scrape Boosted Creature ---
+        print(f"Navigating to {CREATURE_LIBRARY_URL}...")
+        page.goto(CREATURE_LIBRARY_URL, wait_until="networkidle")
+
+        # The boosted creature is in a div with a specific style attribute
+        boosted_creature_div = page.locator("div[style*='padding: 5px;']")
+        creature_name = boosted_creature_div.locator("a").inner_text()
+        creature_thumb_url = boosted_creature_div.locator("img").get_attribute('src')
+        
+        print(f" -> Found Boosted Creature: {creature_name}")
+
         browser.close()
         
+        # NOTE: HP/EXP are not available on these pages.
         return {
-            "boss": {"name": boss_name, "hp": boss_hp, "exp": boss_exp, "thumb_url": boss_thumb_url},
-            "creature": {"name": creature_name, "hp": creature_hp, "exp": creature_exp, "thumb_url": creature_thumb_url}
+            "boss": {"name": boss_name, "hp": "?", "exp": "?", "thumb_url": boss_thumb_url},
+            "creature": {"name": creature_name, "hp": "?", "exp": "?", "thumb_url": creature_thumb_url}
         }
 
 def post_to_discord(data):
