@@ -26,4 +26,4 @@ jobs:
       - name: Run Scraper
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-        run: python tibia_daily_scraper.py
+        run: python tibia_embed_scraper.py
