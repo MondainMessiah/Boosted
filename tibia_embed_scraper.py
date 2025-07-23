@@ -26,7 +26,6 @@ def scrape_tibia_data():
 
         # --- Step 1: Handle Cookie Consent Banner ---
         try:
-            # Look for common button texts and click if found
             cookie_button = page.locator("button:has-text('Accept all'), button:has-text('Accept')").first
             print(" -> Cookie consent banner found. Clicking accept...")
             cookie_button.click(timeout=5000)
@@ -35,7 +34,6 @@ def scrape_tibia_data():
             print(" -> No cookie consent banner found, or already accepted.")
 
         # --- Step 2: Scrape Boosted Boss Info ---
-        # Corrected selector: The title is in a <b> tag, not an <h5>
         boss_title = page.locator("b:has-text('Boosted Boss')")
         boss_card = boss_title.locator("xpath=./ancestor::div[contains(@class, 'card')]")
 
@@ -50,8 +48,8 @@ def scrape_tibia_data():
         print(f" -> Found Boosted Boss: {boss_name.strip()}")
 
         # --- Step 3: Scrape Boosted Creature Info ---
-        # Corrected selector: The title is in a <b> tag, not an <h5>
-        creature_title = page.locator("b:has-text('Boosted Creature')")
+        # CORRECTED "Boosted Creature" to "Boosted Monster"
+        creature_title = page.locator("b:has-text('Boosted Monster')")
         creature_card = creature_title.locator("xpath=./ancestor::div[contains(@class, 'card')]")
 
         creature_card.scroll_into_view_if_needed()
@@ -76,7 +74,8 @@ def post_to_discord(data):
     if not DISCORD_WEBHOOK_URL:
         print("Error: DISCORD_WEBHOOK_URL not set.")
         return
-
+        
+    # To keep the Discord message consistent, we'll still call it "Boosted Creature"
     payload = {
         "embeds": [
             {
