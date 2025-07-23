@@ -24,12 +24,24 @@ def scrape_tibia_data():
         print(f"Navigating to {STATS_URL}...")
         page.goto(STATS_URL, wait_until="networkidle")
 
-        # --- Scrape Boosted Boss Info ---
-        boss_card = page.locator("div.card:has(h5:has-text('Boosted Boss'))")
-        # Scroll the card into view to trigger lazy-loading images
+        # --- Step 1: Handle Cookie Consent Banner ---
+        try:
+            # Look for common button texts and click if found
+            cookie_button = page.locator("button:has-text('Accept all'), button:has-text('Accept')").first
+            print(" -> Cookie consent banner found. Clicking accept...")
+            cookie_button.click(timeout=5000)
+            # Wait a moment for the banner to disappear
+            page.wait_for_timeout(2000)
+        except Exception:
+            print(" -> No cookie consent banner found, or already accepted.")
+
+        # --- Step 2: Scrape Boosted Boss Info ---
+        # A more intelligent way to find the card: find the title, then find its parent card
+        boss_title = page.locator("h5:has-text('Boosted Boss')")
+        boss_card = boss_title.locator("xpath=./ancestor::div[contains(@class, 'card')]")
+
         boss_card.scroll_into_view_if_needed()
         boss_name = boss_card.locator("div.card-body").inner_text()
-        
         try:
             boss_thumb_url = boss_card.locator("img").get_attribute('src', timeout=5000)
         except Exception:
@@ -38,12 +50,12 @@ def scrape_tibia_data():
         
         print(f" -> Found Boosted Boss: {boss_name.strip()}")
 
-        # --- Scrape Boosted Creature Info ---
-        creature_card = page.locator("div.card:has(h5:has-text('Boosted Creature'))")
-        # Scroll the card into view to trigger lazy-loading images
+        # --- Step 3: Scrape Boosted Creature Info ---
+        creature_title = page.locator("h5:has-text('Boosted Creature')")
+        creature_card = creature_title.locator("xpath=./ancestor::div[contains(@class, 'card')]")
+
         creature_card.scroll_into_view_if_needed()
         creature_name = creature_card.locator("div.card-body").inner_text()
-        
         try:
             creature_thumb_url = creature_card.locator("img").get_attribute('src', timeout=5000)
         except Exception:
