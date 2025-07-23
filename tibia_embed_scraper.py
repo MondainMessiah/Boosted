@@ -8,7 +8,6 @@ from playwright.sync_api import sync_playwright
 # --- CONFIGURATION ---
 STATS_URL = "https://www.tibiastatistic.com/"
 DISCORD_WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL")
-# A 1x1 transparent pixel to use as a placeholder when no image is found
 PLACEHOLDER_IMAGE_URL = "https://i.imgur.com/2PjQ33L.png"
 
 # --- DISCORD EMBED COLORS ---
@@ -24,7 +23,7 @@ def scrape_tibia_data():
         print(f"Navigating to {STATS_URL}...")
         page.goto(STATS_URL, wait_until="networkidle")
 
-        # --- Step 1: Handle Cookie Consent Banner ---
+        # --- Handle Cookie Consent Banner ---
         try:
             cookie_button = page.locator("button:has-text('Accept all'), button:has-text('Accept')").first
             print(" -> Cookie consent banner found. Clicking accept...")
@@ -33,10 +32,12 @@ def scrape_tibia_data():
         except Exception:
             print(" -> No cookie consent banner found, or already accepted.")
 
-        # --- Step 2: Scrape Boosted Boss Info ---
-        boss_title = page.locator("b:has-text('Boosted Boss')")
-        boss_card = boss_title.locator("xpath=./ancestor::div[contains(@class, 'card')]")
+        # --- Scrape using card position, not title text ---
+        # Find the row containing the main info cards
+        card_row = page.locator("div.row.mt-4")
 
+        # The first card in the row is the Boosted Boss
+        boss_card = card_row.locator("div.card").nth(0)
         boss_card.scroll_into_view_if_needed()
         boss_name = boss_card.locator("div.card-body").inner_text()
         try:
@@ -44,14 +45,10 @@ def scrape_tibia_data():
         except Exception:
             print(" -> Boss thumbnail not found. Using placeholder.")
             boss_thumb_url = PLACEHOLDER_IMAGE_URL
-        
         print(f" -> Found Boosted Boss: {boss_name.strip()}")
 
-        # --- Step 3: Scrape Boosted Creature Info ---
-        # CORRECTED "Boosted Creature" to "Boosted Monster"
-        creature_title = page.locator("b:has-text('Boosted Monster')")
-        creature_card = creature_title.locator("xpath=./ancestor::div[contains(@class, 'card')]")
-
+        # The second card in the row is the Boosted Creature
+        creature_card = card_row.locator("div.card").nth(1)
         creature_card.scroll_into_view_if_needed()
         creature_name = creature_card.locator("div.card-body").inner_text()
         try:
@@ -59,7 +56,6 @@ def scrape_tibia_data():
         except Exception:
             print(" -> Creature thumbnail not found. Using placeholder.")
             creature_thumb_url = PLACEHOLDER_IMAGE_URL
-        
         print(f" -> Found Boosted Creature: {creature_name.strip()}")
         
         browser.close()
@@ -75,7 +71,6 @@ def post_to_discord(data):
         print("Error: DISCORD_WEBHOOK_URL not set.")
         return
         
-    # To keep the Discord message consistent, we'll still call it "Boosted Creature"
     payload = {
         "embeds": [
             {
@@ -92,7 +87,6 @@ def post_to_discord(data):
     }
     
     headers = {"Content-Type": "application/json"}
-
     try:
         response = requests.post(DISCORD_WEBHOOK_URL, data=json.dumps(payload), headers=headers)
         if 200 <= response.status_code < 300:
