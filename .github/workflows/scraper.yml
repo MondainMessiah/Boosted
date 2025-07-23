@@ -20,9 +20,10 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      # The 'playwright install' step has been removed
+      - name: Install Playwright browsers
+        run: playwright install
 
       - name: Run Scraper
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-        run: python tibia_embed_scraper.py
+        run: python tibia_daily_scraper.py
