@@ -1,23 +1,41 @@
+# filename: tibia_daily_scraper.py
+
 import os
 import requests
 import json
-from urllib.parse import urljoin
+from urllib.parse import urljoin, quote
 from playwright.sync_api import sync_playwright
 
 # --- CONFIGURATION ---
 BASE_URL = "https://tibiavip.app/"
+WIKI_BASE_URL = "https://tibia.fandom.com/wiki/"
 DISCORD_WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL")
-# A 1x1 transparent pixel to use as a placeholder for creatures if no image is found
-PLACEHOLDER_IMAGE_URL = "https://i.imgur.com/2PjQ33L.png"
-# A reliable fallback image for The Plasmother from the Tibia Wiki
-PLASMOTHER_FALLBACK_URL = "https://static.wikia.nocookie.net/tibia/images/3/3d/The_Plasmother.gif"
-
 
 # --- DISCORD EMBED COLORS ---
 COLOR_BOSS = 16435221
 COLOR_CREATURE = 3899902
 
+def get_wiki_image_url(page, creature_name):
+    """Navigates to the TibiaWiki page for a creature to find its image URL."""
+    # Format the name for the URL (e.g., "The Plasmother" -> "The_Plasmother")
+    formatted_name = quote(creature_name.replace(' ', '_'))
+    wiki_url = f"{WIKI_BASE_URL}{formatted_name}"
+    
+    print(f"  -> Navigating to {wiki_url} for image...")
+    try:
+        page.goto(wiki_url, wait_until="domcontentloaded")
+        # Find the main image within the creature's infobox
+        image_locator = page.locator("aside.portable-infobox .image img")
+        image_url = image_locator.get_attribute('src')
+        print(f"  -> Found image: {image_url}")
+        return image_url
+    except Exception as e:
+        print(f"  -> Could not retrieve image from TibiaWiki for {creature_name}. Error: {e}")
+        # Return a transparent placeholder if the wiki page or image fails
+        return "https://i.imgur.com/2PjQ33L.png"
+
 def get_creature_details(page, creature_url):
+    """Navigates to the tibiavip detail page to get HP and EXP."""
     print(f"  -> Navigating to {creature_url} for details...")
     try:
         page.goto(creature_url, wait_until="domcontentloaded")
@@ -29,7 +47,7 @@ def get_creature_details(page, creature_url):
         return "?", "?"
 
 def scrape_tibia_data():
-    """Scrapes all necessary data from TibiaVIP using Playwright's SYNC API."""
+    """Scrapes data, using TibiaWiki for all images."""
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page()
@@ -40,34 +58,14 @@ def scrape_tibia_data():
         # --- Scrape Boss Info ---
         boss_card = page.locator('div:has(p:has-text("Boosted Boss")) + div a')
         boss_name = boss_card.locator('p.font-bold').text_content()
-        
-        # Use a try-except block to handle missing images
-        try:
-            boss_thumb_url = urljoin(BASE_URL, boss_card.locator('img').get_attribute('src', timeout=1000))
-        except Exception:
-            print(" -> Boss thumbnail not found on tibiavip.app.")
-            # If the boss is The Plasmother, use the specific fallback URL
-            if boss_name == "The Plasmother":
-                print(" -> Using Plasmother fallback image.")
-                boss_thumb_url = PLASMOTHER_FALLBACK_URL
-            else:
-                print(" -> Using generic placeholder.")
-                boss_thumb_url = PLACEHOLDER_IMAGE_URL
-
+        boss_thumb_url = get_wiki_image_url(page, boss_name) # Get image from Wiki
         boss_page_url = urljoin(BASE_URL, boss_card.get_attribute('href'))
         boss_hp, boss_exp = get_creature_details(page, boss_page_url)
 
         # --- Scrape Creature Info ---
         creature_card = page.locator('div:has(p:has-text("Boosted Creature")) + div a')
         creature_name = creature_card.locator('p.font-bold').text_content()
-
-        # Use a try-except block to handle missing images
-        try:
-            creature_thumb_url = urljoin(BASE_URL, creature_card.locator('img').get_attribute('src', timeout=1000))
-        except Exception:
-            print(" -> Creature thumbnail not found. Using placeholder.")
-            creature_thumb_url = PLACEHOLDER_IMAGE_URL
-            
+        creature_thumb_url = get_wiki_image_url(page, creature_name) # Get image from Wiki
         creature_page_url = urljoin(BASE_URL, creature_card.get_attribute('href'))
         creature_hp, creature_exp = get_creature_details(page, creature_page_url)
         
