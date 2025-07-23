@@ -75,7 +75,8 @@ def get_details_from_wiki(creature_name):
                 # If it fails, try the older infobox template
                 print("    -> Modern infobox stats not found, trying old template.")
                 hp = page.locator("th:has-text('Hitpoints:') + td").text_content(timeout=2000)
-                exp = page.locator("th:has-text('Experience Points:') + td").text_content(timeout=2000)
+                # CORRECTED a "Experience Points:" to "Experience:"
+                exp = page.locator("th:has-text('Experience:') + td").text_content(timeout=2000)
             
             print(f"  -> Found details for {creature_name}")
             return {"thumb_url": image_url, "hp": hp.strip(), "exp": exp.strip()}
