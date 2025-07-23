@@ -24,8 +24,9 @@ def scrape_tibia_data():
         print(f"Navigating to {BOSS_LIBRARY_URL}...")
         page.goto(BOSS_LIBRARY_URL, wait_until="networkidle")
         
-        # A more reliable selector: Find the table cell with the green background color.
-        boosted_boss_cell = page.locator("td[style*='background-color: #D4C0A1;']")
+        # Corrected selector: Find the table cell with the light green background color.
+        # NOTE: This is still fragile and may change on the website.
+        boosted_boss_cell = page.locator("td[style*='background-color: #d5f5d5']")
         
         # The name is the text content of this cell.
         boss_name = boosted_boss_cell.inner_text()
@@ -37,8 +38,8 @@ def scrape_tibia_data():
         print(f"Navigating to {CREATURE_LIBRARY_URL}...")
         page.goto(CREATURE_LIBRARY_URL, wait_until="networkidle")
 
-        # The boosted creature is in a div with a specific style attribute
-        boosted_creature_div = page.locator("div[style*='padding: 5px;']")
+        # A more reliable selector: Find the div that contains the text "Boosted Creature".
+        boosted_creature_div = page.locator("div.Text:has-text('Boosted Creature')")
         creature_name = boosted_creature_div.locator("a").inner_text()
         creature_thumb_url = boosted_creature_div.locator("img").get_attribute('src')
         
