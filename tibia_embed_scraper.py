@@ -38,7 +38,10 @@ def scrape_tibia_data():
         page.goto(BASE_URL, wait_until="networkidle")
 
         # --- Scrape Boss Info ---
-        boss_card = page.locator('div:has(p:has-text("Boosted Boss")) + div a')
+        # A more robust selector for the new layout
+        boss_container = page.locator("div.grid > div:has(p:text-is('Boosted Boss'))")
+        boss_card = boss_container.locator("a")
+        
         boss_name = boss_card.locator('p.font-bold').text_content()
         try:
             boss_thumb_url = urljoin(BASE_URL, boss_card.locator('img').get_attribute('src', timeout=1000))
@@ -49,7 +52,10 @@ def scrape_tibia_data():
         boss_hp, boss_exp = get_creature_details(page, boss_page_url)
 
         # --- Scrape Creature Info ---
-        creature_card = page.locator('div:has(p:has-text("Boosted Creature")) + div a')
+        # A more robust selector for the new layout
+        creature_container = page.locator("div.grid > div:has(p:text-is('Boosted Creature'))")
+        creature_card = creature_container.locator("a")
+        
         creature_name = creature_card.locator('p.font-bold').text_content()
         try:
             creature_thumb_url = urljoin(BASE_URL, creature_card.locator('img').get_attribute('src', timeout=1000))
