@@ -39,7 +39,10 @@ def get_boosted_names():
         return "API Error", "API Error"
 
 def get_details_from_wiki(creature_name):
-    """Uses Playwright to get the image, HP, and EXP from a creature's TibiaWiki page."""
+    """
+    Uses Playwright to get details from a creature's TibiaWiki page,
+    handling both modern and old page templates.
+    """
     if creature_name.lower() in ["not found", "api error", "none"]:
         return {"thumb_url": "", "hp": "?", "exp": "?"}
 
@@ -52,14 +55,32 @@ def get_details_from_wiki(creature_name):
         print(f"  -> Scraping {creature_url} for details...")
         try:
             page.goto(creature_url, wait_until="domcontentloaded")
-            image_url = page.locator("aside.portable-infobox .image img").get_attribute('src')
-            hp = page.locator('aside.portable-infobox div[data-source="hitpoints"] div.pi-data-value').text_content()
-            exp = page.locator('aside.portable-infobox div[data-source="experience"] div.pi-data-value').text_content()
+            image_url = ""
+            hp = "?"
+            exp = "?"
+
+            # Try to get image from the modern infobox first
+            try:
+                image_url = page.locator("aside.portable-infobox .image img").get_attribute('src', timeout=2000)
+            except Exception:
+                # If it fails, try the older infobox template
+                print("    -> Modern infobox image not found, trying old template.")
+                image_url = page.locator("table.infobox .image img").get_attribute('src', timeout=2000)
+
+            # Try to get stats from the modern infobox first
+            try:
+                hp = page.locator('aside.portable-infobox div[data-source="hitpoints"] div.pi-data-value').text_content(timeout=2000)
+                exp = page.locator('aside.portable-infobox div[data-source="experience"] div.pi-data-value').text_content(timeout=2000)
+            except Exception:
+                # If it fails, try the older infobox template
+                print("    -> Modern infobox stats not found, trying old template.")
+                hp = page.locator("th:has-text('Hitpoints:') + td").text_content(timeout=2000)
+                exp = page.locator("th:has-text('Experience Points:') + td").text_content(timeout=2000)
             
             print(f"  -> Found details for {creature_name}")
-            return {"thumb_url": image_url, "hp": hp, "exp": exp}
+            return {"thumb_url": image_url, "hp": hp.strip(), "exp": exp.strip()}
         except Exception as e:
-            print(f"  -> Could not retrieve details for {creature_name}. Error: {e}")
+            print(f"  -> Could not retrieve any details for {creature_name}. Error: {e}")
             return {"thumb_url": "", "hp": "?", "exp": "?"}
         finally:
             browser.close()
