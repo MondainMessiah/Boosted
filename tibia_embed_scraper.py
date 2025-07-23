@@ -1,5 +1,3 @@
-# filename: tibia_daily_scraper.py
-
 import os
 import requests
 import json
