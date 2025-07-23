@@ -69,49 +69,24 @@ async def scrape_tibia_data():
         }
         return data
 
+# --- TEMPORARY DEBUGGING VERSION ---
 def post_to_discord(data):
-    """Formats the data into embeds and posts it to Discord."""
+    """
+    Sends a simple, hardcoded text message to Discord for debugging.
+    """
+    print("Attempting to post a simple debug message...")
     
-    # Create the three separate embed objects
-    embeds = [
-        {
-            "color": COLOR_BOSS,
-            "author": {"name": f"🟡 Boosted Boss: {data['boss']['name']}"},
-            "thumbnail": {"url": data['boss']['thumb_url']},
-            "fields": [
-                {"name": "HP", "value": data['boss']['hp'], "inline": True},
-                {"name": "EXP", "value": data['boss']['exp'], "inline": True}
-            ]
-        },
-        {
-            "color": COLOR_CREATURE,
-            "author": {"name": f"🔵 Boosted Creature: {data['creature']['name']}"},
-            "thumbnail": {"url": data['creature']['thumb_url']},
-            "fields": [
-                {"name": "HP", "value": data['creature']['hp'], "inline": True},
-                {"name": "EXP", "value": data['creature']['exp'], "inline": True}
-            ]
-        },
-        {
-            "color": COLOR_RASHID,
-            "author": {"name": "🧭 Rashid Tracker"},
-            "description": f"**Rashid's Location:** {data['rashid']['location']} ([Map Link]({data['rashid']['map_url']}))",
-            "image": {"url": data['rashid']['map_image_url']},
-            "footer": {"text": "Visit Rashid before the day ends!"}
-        }
-    ]
-
-    # The payload for the webhook now contains the 'embeds' list
+    # A very simple payload with no embeds
     payload = {
-        "embeds": embeds
+        "content": "This is a simple test message to see if the webhook works at all."
     }
 
     try:
         response = requests.post(DISCORD_WEBHOOK_URL, json=payload)
         response.raise_for_status()
-        print("Successfully posted embed message to Discord!")
+        print("Successfully posted simple message to Discord!")
     except requests.exceptions.RequestException as e:
-        print(f"Error: Could not post to Discord webhook. Reason: {e}")
+        print(f"Error: Could not post simple message to Discord. Reason: {e}")
 
 async def main():
     """Main function to run the scraper and post the results."""
