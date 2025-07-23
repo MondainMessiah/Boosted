@@ -3,85 +3,60 @@
 import os
 import requests
 import json
-from urllib.parse import urljoin
-from playwright.sync_api import sync_playwright
 
 # --- CONFIGURATION ---
-BASE_URL = "https://tibiavip.app/"
+# The API endpoint is a direct, stable source for the data
+API_URL = "https://api.tibiavip.app/v1/dailies"
 DISCORD_WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL")
-# A 1x1 transparent pixel to use as a placeholder when no image is found
-PLACEHOLDER_IMAGE_URL = "https://i.imgur.com/2PjQ33L.png"
 
 # --- DISCORD EMBED COLORS ---
 COLOR_BOSS = 16435221
 COLOR_CREATURE = 3899902
 
-def get_creature_details(page, creature_url):
-    """Navigates to the tibiavip detail page to get HP and EXP."""
-    print(f"  -> Navigating to {creature_url} for details...")
+def get_daily_data():
+    """Gets daily data directly from the TibiaVIP API."""
+    print(f"Requesting data from API: {API_URL}")
     try:
-        page.goto(creature_url, wait_until="domcontentloaded")
-        hp = page.locator('dt:has-text("Hitpoints") + dd').text_content()
-        exp = page.locator('dt:has-text("Experience") + dd').text_content()
-        return hp.strip(), exp.strip()
-    except Exception as e:
-        print(f"  -> Could not retrieve details for {creature_url}. Error: {e}")
-        return "?", "?"
-
-def scrape_tibia_data():
-    """Scrapes data from the reliable tibiavip.app dashboard."""
-    with sync_playwright() as p:
-        browser = p.chromium.launch()
-        page = browser.new_page()
+        response = requests.get(API_URL)
+        response.raise_for_status()  # Raise an exception for bad status codes
+        data = response.json()
         
-        print(f"Navigating to {BASE_URL}...")
-        page.goto(BASE_URL, wait_until="networkidle")
-
-        # --- Scrape Boss Info ---
-        # A more robust selector for the new layout
-        boss_container = page.locator("div.grid > div:has(p:text-is('Boosted Boss'))")
-        boss_card = boss_container.locator("a")
-        
-        boss_name = boss_card.locator('p.font-bold').text_content()
-        try:
-            boss_thumb_url = urljoin(BASE_URL, boss_card.locator('img').get_attribute('src', timeout=1000))
-        except Exception:
-            print(" -> Boss thumbnail not found. Using placeholder.")
-            boss_thumb_url = PLACEHOLDER_IMAGE_URL
-        boss_page_url = urljoin(BASE_URL, boss_card.get_attribute('href'))
-        boss_hp, boss_exp = get_creature_details(page, boss_page_url)
-
-        # --- Scrape Creature Info ---
-        # A more robust selector for the new layout
-        creature_container = page.locator("div.grid > div:has(p:text-is('Boosted Creature'))")
-        creature_card = creature_container.locator("a")
-        
-        creature_name = creature_card.locator('p.font-bold').text_content()
-        try:
-            creature_thumb_url = urljoin(BASE_URL, creature_card.locator('img').get_attribute('src', timeout=1000))
-        except Exception:
-            print(" -> Creature thumbnail not found. Using placeholder.")
-            creature_thumb_url = PLACEHOLDER_IMAGE_URL
-        creature_page_url = urljoin(BASE_URL, creature_card.get_attribute('href'))
-        creature_hp, creature_exp = get_creature_details(page, creature_page_url)
-        
-        browser.close()
+        # The API provides all the data we need in a clean format
+        boosted_boss = data.get("boosted_boss", {})
+        boosted_creature = data.get("boosted_creature", {})
         
         return {
-            "boss": {"name": boss_name, "hp": boss_hp, "exp": boss_exp, "thumb_url": boss_thumb_url},
-            "creature": {"name": creature_name, "hp": creature_hp, "exp": creature_exp, "thumb_url": creature_thumb_url}
+            "boss": {
+                "name": boosted_boss.get("name", "Not Found"),
+                "hp": boosted_boss.get("hitpoints", "?"),
+                "exp": boosted_boss.get("experience", "?"),
+                "thumb_url": boosted_boss.get("image_url", "")
+            },
+            "creature": {
+                "name": boosted_creature.get("name", "Not Found"),
+                "hp": boosted_creature.get("hitpoints", "?"),
+                "exp": boosted_creature.get("experience", "?"),
+                "thumb_url": boosted_creature.get("image_url", "")
+            }
         }
+    except requests.exceptions.RequestException as e:
+        print(f"Error fetching data from API: {e}")
+        return None
 
 def post_to_discord(data):
-    """Formats the data into embeds and posts it using the Requests library."""
+    """Formats the data into embeds and posts it to Discord."""
+    if not data:
+        print("No data to post.")
+        return
+        
     if not DISCORD_WEBHOOK_URL:
         print("Error: DISCORD_WEBHOOK_URL not set.")
         return
 
     payload = {
         "embeds": [
-            {"color": COLOR_BOSS, "author": {"name": f"🟡 Boosted Boss: {data['boss']['name']}"}, "thumbnail": {"url": data['boss']['thumb_url']}, "fields": [{"name": "HP", "value": data['boss']['hp'], "inline": True}, {"name": "EXP", "value": data['boss']['exp'], "inline": True}]},
-            {"color": COLOR_CREATURE, "author": {"name": f"🔵 Boosted Creature: {data['creature']['name']}"}, "thumbnail": {"url": data['creature']['thumb_url']}, "fields": [{"name": "HP", "value": data['creature']['hp'], "inline": True}, {"name": "EXP", "value": data['creature']['exp'], "inline": True}]}
+            {"color": COLOR_BOSS, "author": {"name": f"🟡 Boosted Boss: {data['boss']['name']}"}, "thumbnail": {"url": data['boss']['thumb_url']}, "fields": [{"name": "HP", "value": str(data['boss']['hp']), "inline": True}, {"name": "EXP", "value": str(data['boss']['exp']), "inline": True}]},
+            {"color": COLOR_CREATURE, "author": {"name": f"🔵 Boosted Creature: {data['creature']['name']}"}, "thumbnail": {"url": data['creature']['thumb_url']}, "fields": [{"name": "HP", "value": str(data['creature']['hp']), "inline": True}, {"name": "EXP", "value": str(data['creature']['exp']), "inline": True}]}
         ]
     }
     
@@ -98,6 +73,7 @@ def post_to_discord(data):
         print(f"An error occurred: {e}")
 
 if __name__ == "__main__":
-    scraped_data = scrape_tibia_data()
-    print(f"Scraped Data: {scraped_data}")
-    post_to_discord(scraped_data)
+    daily_data = get_daily_data()
+    if daily_data:
+        print(f"Scraped Data: {daily_data}")
+        post_to_discord(daily_data)
