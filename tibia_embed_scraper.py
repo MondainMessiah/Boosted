@@ -8,6 +8,8 @@ from playwright.sync_api import sync_playwright
 # --- CONFIGURATION ---
 STATS_URL = "https://www.tibiastatistic.com/"
 DISCORD_WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL")
+# A 1x1 transparent pixel to use as a placeholder when no image is found
+PLACEHOLDER_IMAGE_URL = "https://i.imgur.com/2PjQ33L.png"
 
 # --- DISCORD EMBED COLORS ---
 COLOR_BOSS = 16435221
@@ -24,19 +26,31 @@ def scrape_tibia_data():
 
         # --- Scrape Boosted Boss Info ---
         boss_card = page.locator("div.card:has(h5:has-text('Boosted Boss'))")
-        # A more flexible selector to get the name from the card's body
+        # Scroll the card into view to trigger lazy-loading images
+        boss_card.scroll_into_view_if_needed()
         boss_name = boss_card.locator("div.card-body").inner_text()
-        boss_thumb_url = boss_card.locator("img").get_attribute('src')
         
-        print(f" -> Found Boosted Boss: {boss_name}")
+        try:
+            boss_thumb_url = boss_card.locator("img").get_attribute('src', timeout=5000)
+        except Exception:
+            print(" -> Boss thumbnail not found. Using placeholder.")
+            boss_thumb_url = PLACEHOLDER_IMAGE_URL
+        
+        print(f" -> Found Boosted Boss: {boss_name.strip()}")
 
         # --- Scrape Boosted Creature Info ---
         creature_card = page.locator("div.card:has(h5:has-text('Boosted Creature'))")
-        # A more flexible selector to get the name from the card's body
+        # Scroll the card into view to trigger lazy-loading images
+        creature_card.scroll_into_view_if_needed()
         creature_name = creature_card.locator("div.card-body").inner_text()
-        creature_thumb_url = creature_card.locator("img").get_attribute('src')
         
-        print(f" -> Found Boosted Creature: {creature_name}")
+        try:
+            creature_thumb_url = creature_card.locator("img").get_attribute('src', timeout=5000)
+        except Exception:
+            print(" -> Creature thumbnail not found. Using placeholder.")
+            creature_thumb_url = PLACEHOLDER_IMAGE_URL
+        
+        print(f" -> Found Boosted Creature: {creature_name.strip()}")
         
         browser.close()
         
