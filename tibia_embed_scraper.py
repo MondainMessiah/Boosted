@@ -35,8 +35,8 @@ def get_daily_data():
         
         return {
             "status": "success",
-            "boss": { "name": boosted_boss.get("name", "Not Found"), "thumb_url": boosted_boss.get("image_url", ""), "hp": "?", "exp": "?" },
-            "creature": { "name": boosted_creature.get("name", "Not Found"), "thumb_url": boosted_creature.get("image_url", ""), "hp": "?", "exp": "?" }
+            "boss_name": boosted_boss.get("name", "Not Found"),
+            "creature_name": boosted_creature.get("name", "Not Found")
         }
     except requests.exceptions.RequestException as e:
         print(f"Error fetching data from API: {e}")
@@ -56,10 +56,17 @@ def post_to_discord(data):
             }]
         }
     else:
+        # Updated payload without HP, EXP, or image fields
         payload = {
             "embeds": [
-                {"color": COLOR_BOSS, "author": {"name": f"🟡 Boosted Boss: {data['boss']['name']}"}, "thumbnail": {"url": data['boss']['thumb_url']}, "fields": [{"name": "HP", "value": data['boss']['hp'], "inline": True}, {"name": "EXP", "value": data['boss']['exp'], "inline": True}]},
-                {"color": COLOR_CREATURE, "author": {"name": f"🔵 Boosted Creature: {data['creature']['name']}"}, "thumbnail": {"url": data['creature']['thumb_url']}, "fields": [{"name": "HP", "value": data['creature']['hp'], "inline": True}, {"name": "EXP", "value": data['creature']['exp'], "inline": True}]}
+                {
+                    "color": COLOR_BOSS,
+                    "author": {"name": f"🟡 Boosted Boss: {data['boss_name']}"}
+                },
+                {
+                    "color": COLOR_CREATURE,
+                    "author": {"name": f"🔵 Boosted Creature: {data['creature_name']}"}
+                }
             ]
         }
     
