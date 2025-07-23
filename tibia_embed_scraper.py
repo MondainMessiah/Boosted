@@ -1,10 +1,10 @@
 # filename: tibia_embed_scraper.py
 
 import os
-import asyncio
+import requests
 import json
 from urllib.parse import urljoin
-from playwright.async_api import async_playwright
+from playwright.sync_api import sync_playwright
 
 # --- CONFIGURATION ---
 BASE_URL = "https://tibiavip.app/"
@@ -15,53 +15,61 @@ COLOR_BOSS = 16435221
 COLOR_CREATURE = 3899902
 COLOR_RASHID = 1579035
 
-async def get_creature_details(page, creature_url):
+def get_creature_details(page, creature_url):
     print(f"  -> Navigating to {creature_url} for details...")
     try:
-        await page.goto(creature_url, wait_until="domcontentloaded")
-        hp = await page.locator('dt:has-text("Hitpoints") + dd').text_content()
-        exp = await page.locator('dt:has-text("Experience") + dd').text_content()
+        page.goto(creature_url, wait_until="domcontentloaded")
+        hp = page.locator('dt:has-text("Hitpoints") + dd').text_content()
+        exp = page.locator('dt:has-text("Experience") + dd').text_content()
         return hp.strip(), exp.strip()
     except Exception as e:
         print(f"  -> Could not retrieve details for {creature_url}. Error: {e}")
         return "?", "?"
 
-async def scrape_tibia_data(browser):
-    page = await browser.new_page()
-    print(f"Navigating to {BASE_URL}...")
-    await page.goto(BASE_URL, wait_until="networkidle")
+def scrape_tibia_data():
+    """Scrapes all necessary data from TibiaVIP using Playwright's SYNC API."""
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        
+        print(f"Navigating to {BASE_URL}...")
+        page.goto(BASE_URL, wait_until="networkidle")
 
-    # --- Scrape Boss Info ---
-    boss_card = page.locator('div:has(p:has-text("Boosted Boss")) + div a')
-    boss_name = await boss_card.locator('p.font-bold').text_content()
-    boss_thumb_url = urljoin(BASE_URL, await boss_card.locator('img').get_attribute('src'))
-    boss_page_url = urljoin(BASE_URL, await boss_card.get_attribute('href'))
-    boss_hp, boss_exp = await get_creature_details(page, boss_page_url)
+        # --- Scrape Boss Info ---
+        boss_card = page.locator('div:has(p:has-text("Boosted Boss")) + div a')
+        boss_name = boss_card.locator('p.font-bold').text_content()
+        boss_thumb_url = urljoin(BASE_URL, boss_card.locator('img').get_attribute('src'))
+        boss_page_url = urljoin(BASE_URL, boss_card.get_attribute('href'))
+        boss_hp, boss_exp = get_creature_details(page, boss_page_url)
 
-    # --- Scrape Creature Info ---
-    creature_card = page.locator('div:has(p:has-text("Boosted Creature")) + div a')
-    creature_name = await creature_card.locator('p.font-bold').text_content()
-    creature_thumb_url = urljoin(BASE_URL, await creature_card.locator('img').get_attribute('src'))
-    creature_page_url = urljoin(BASE_URL, await creature_card.get_attribute('href'))
-    creature_hp, creature_exp = await get_creature_details(page, creature_page_url)
+        # --- Scrape Creature Info ---
+        creature_card = page.locator('div:has(p:has-text("Boosted Creature")) + div a')
+        creature_name = creature_card.locator('p.font-bold').text_content()
+        creature_thumb_url = urljoin(BASE_URL, creature_card.locator('img').get_attribute('src'))
+        creature_page_url = urljoin(BASE_URL, creature_card.get_attribute('href'))
+        creature_hp, creature_exp = get_creature_details(page, creature_page_url)
 
-    # --- Scrape Rashid Info ---
-    rashid_section = page.locator('div:has(h2:has-text("Rashid"))')
-    rashid_p_tag = rashid_section.locator('p')
-    rashid_location = (await rashid_p_tag.text_content()).split(' in ')[-1].strip('.')
-    rashid_map_url = urljoin(BASE_URL, await rashid_p_tag.locator('a').get_attribute('href'))
-    rashid_map_image_url = urljoin(BASE_URL, await rashid_section.locator('img').get_attribute('src'))
-    
-    await page.close()
-    
-    return {
-        "boss": {"name": boss_name, "hp": boss_hp, "exp": boss_exp, "thumb_url": boss_thumb_url},
-        "creature": {"name": creature_name, "hp": creature_hp, "exp": creature_exp, "thumb_url": creature_thumb_url},
-        "rashid": {"location": rashid_location, "map_url": rashid_map_url, "map_image_url": rashid_map_image_url}
-    }
+        # --- Scrape Rashid Info ---
+        rashid_section = page.locator('div:has(h2:has-text("Rashid"))')
+        rashid_p_tag = rashid_section.locator('p')
+        rashid_location = (rashid_p_tag.text_content()).split(' in ')[-1].strip('.')
+        rashid_map_url = urljoin(BASE_URL, rashid_p_tag.locator('a').get_attribute('href'))
+        rashid_map_image_url = urljoin(BASE_URL, rashid_section.locator('img').get_attribute('src'))
+        
+        browser.close()
+        
+        return {
+            "boss": {"name": boss_name, "hp": boss_hp, "exp": boss_exp, "thumb_url": boss_thumb_url},
+            "creature": {"name": creature_name, "hp": creature_hp, "exp": creature_exp, "thumb_url": creature_thumb_url},
+            "rashid": {"location": rashid_location, "map_url": rashid_map_url, "map_image_url": rashid_map_image_url}
+        }
 
-async def post_to_discord(request_context, data):
-    """Formats the data into embeds and posts it using Playwright's request context."""
+def post_to_discord(data):
+    """Formats the data into embeds and posts it using the Requests library."""
+    if not DISCORD_WEBHOOK_URL:
+        print("Error: DISCORD_WEBHOOK_URL not set.")
+        return
+
     payload = {
         "embeds": [
             {"color": COLOR_BOSS, "author": {"name": f"🟡 Boosted Boss: {data['boss']['name']}"}, "thumbnail": {"url": data['boss']['thumb_url']}, "fields": [{"name": "HP", "value": data['boss']['hp'], "inline": True}, {"name": "EXP", "value": data['boss']['exp'], "inline": True}]},
@@ -70,39 +78,19 @@ async def post_to_discord(request_context, data):
         ]
     }
     
-    # Manually set the headers and convert the payload to a JSON string
-    headers = {
-        "Content-Type": "application/json"
-    }
-    
+    headers = {"Content-Type": "application/json"}
+
     try:
-        # Send the raw JSON string as data
-        response = await request_context.post(DISCORD_WEBHOOK_URL, headers=headers, data=json.dumps(payload))
-        if response.ok:
-            print(f"Post successful! Discord responded with status code: {response.status}")
+        response = requests.post(DISCORD_WEBHOOK_URL, data=json.dumps(payload), headers=headers)
+        if 200 <= response.status_code < 300:
+            print(f"Post successful! Discord responded with status code: {response.status_code}")
         else:
-            print(f"Post failed! Discord responded with status code: {response.status}")
-            print(f"Response body: {await response.text()}")
-            
-    except Exception as e:
-        print(f"An error occurred during the post request: {e}")
-
-async def main():
-    if not DISCORD_WEBHOOK_URL:
-        print("Error: The DISCORD_WEBHOOK_URL environment variable is not set.")
-        return
-
-    async with async_playwright() as p:
-        browser = await p.chromium.launch()
-        scraped_data = await scrape_tibia_data(browser)
-        await browser.close()
-        
-        print(f"Scraped Data: {scraped_data}")
-        
-        # Create a separate request context for the API call
-        request_context = await p.request.new_context()
-        await post_to_discord(request_context, scraped_data)
-        await request_context.dispose()
+            print(f"Post failed! Discord responded with status code: {response.status_code}")
+            print(f"Response body: {response.text}")
+    except requests.exceptions.RequestException as e:
+        print(f"An error occurred: {e}")
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    scraped_data = scrape_tibia_data()
+    print(f"Scraped Data: {scraped_data}")
+    post_to_discord(scraped_data)
