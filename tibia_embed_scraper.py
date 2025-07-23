@@ -3,52 +3,75 @@
 import os
 import requests
 import json
+from urllib.parse import quote
+from playwright.sync_api import sync_playwright
 
 # --- CONFIGURATION ---
-# The API endpoint is a direct, stable source for the data
-API_URL = "https://api.tibiavip.app/v1/dailies"
+WIKI_URL = "https://tibia.fandom.com/wiki/Daily_Status"
+WIKI_BASE_URL = "https://tibia.fandom.com/wiki/"
 DISCORD_WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL")
 
 # --- DISCORD EMBED COLORS ---
 COLOR_BOSS = 16435221
 COLOR_CREATURE = 3899902
 
-def get_daily_data():
-    """Gets daily data directly from the TibiaVIP API."""
-    print(f"Requesting data from API: {API_URL}")
+def get_wiki_details(page, creature_name):
+    """Navigates to a creature's specific TibiaWiki page to get its image, HP, and EXP."""
+    if not creature_name or creature_name == "None":
+        print(" -> Invalid creature name provided. Skipping detail fetch.")
+        return {"thumb_url": "", "hp": "?", "exp": "?"}
+
+    # Format the name for the URL (e.g., "The Plasmother" -> "The_Plasmother")
+    formatted_name = quote(creature_name.replace(' ', '_'))
+    creature_url = f"{WIKI_BASE_URL}{formatted_name}"
+    
+    print(f"  -> Navigating to {creature_url} for details...")
     try:
-        response = requests.get(API_URL)
-        response.raise_for_status()  # Raise an exception for bad status codes
-        data = response.json()
+        page.goto(creature_url, wait_until="domcontentloaded")
         
-        # The API provides all the data we need in a clean format
-        boosted_boss = data.get("boosted_boss", {})
-        boosted_creature = data.get("boosted_creature", {})
+        # Scrape details from the infobox on the right side of the page
+        image_url = page.locator("aside.portable-infobox .image img").get_attribute('src')
+        hp = page.locator('aside.portable-infobox div[data-source="hitpoints"] div.pi-data-value').text_content()
+        exp = page.locator('aside.portable-infobox div[data-source="experience"] div.pi-data-value').text_content()
+        
+        print(f"  -> Found details for {creature_name}")
+        return {"thumb_url": image_url, "hp": hp, "exp": exp}
+
+    except Exception as e:
+        print(f"  -> Could not retrieve details from TibiaWiki for {creature_name}. Error: {e}")
+        # Return placeholders if any detail fails
+        return {"thumb_url": "", "hp": "?", "exp": "?"}
+
+def scrape_tibia_data():
+    """Scrapes boosted boss and creature info from the TibiaWiki Daily Status page."""
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        
+        print(f"Navigating to {WIKI_URL}...")
+        page.goto(WIKI_URL, wait_until="networkidle")
+        
+        # --- Get Names from Daily Status Page ---
+        # These IDs are stable and reliable
+        boss_name = page.locator("#daily_boosted_boss").text_content()
+        creature_name = page.locator("#daily_boosted_creature").text_content()
+
+        print(f" -> Found Boosted Boss Name: {boss_name}")
+        print(f" -> Found Boosted Creature Name: {creature_name}")
+
+        # --- Get Details for Boss and Creature ---
+        boss_details = get_wiki_details(page, boss_name)
+        creature_details = get_wiki_details(page, creature_name)
+        
+        browser.close()
         
         return {
-            "boss": {
-                "name": boosted_boss.get("name", "Not Found"),
-                "hp": boosted_boss.get("hitpoints", "?"),
-                "exp": boosted_boss.get("experience", "?"),
-                "thumb_url": boosted_boss.get("image_url", "")
-            },
-            "creature": {
-                "name": boosted_creature.get("name", "Not Found"),
-                "hp": boosted_creature.get("hitpoints", "?"),
-                "exp": boosted_creature.get("experience", "?"),
-                "thumb_url": boosted_creature.get("image_url", "")
-            }
+            "boss": {"name": boss_name, **boss_details},
+            "creature": {"name": creature_name, **creature_details}
         }
-    except requests.exceptions.RequestException as e:
-        print(f"Error fetching data from API: {e}")
-        return None
 
 def post_to_discord(data):
-    """Formats the data into embeds and posts it to Discord."""
-    if not data:
-        print("No data to post.")
-        return
-        
+    """Formats the data into embeds and posts it using the Requests library."""
     if not DISCORD_WEBHOOK_URL:
         print("Error: DISCORD_WEBHOOK_URL not set.")
         return
@@ -73,7 +96,6 @@ def post_to_discord(data):
         print(f"An error occurred: {e}")
 
 if __name__ == "__main__":
-    daily_data = get_daily_data()
-    if daily_data:
-        print(f"Scraped Data: {daily_data}")
-        post_to_discord(daily_data)
+    scraped_data = scrape_tibia_data()
+    print(f"Scraped Data: {scraped_data}")
+    post_to_discord(scraped_data)
