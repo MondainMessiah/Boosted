@@ -5,7 +5,6 @@ import requests
 import json
 
 # --- CONFIGURATION ---
-# These are the stable API endpoints from TibiaData
 BOSS_API_URL = "https://api.tibiadata.com/v4/boostablebosses"
 CREATURE_API_URL = "https://api.tibiadata.com/v4/creatures"
 DISCORD_WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL")
@@ -17,13 +16,19 @@ COLOR_CREATURE = 3899902
 def get_daily_data():
     """Gets daily data directly from the TibiaData API."""
     print("Requesting data from TibiaData API...")
+
+    # Add a browser-like User-Agent to prevent being blocked
+    headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+    }
+
     try:
-        # Get data from both API endpoints
-        boss_response = requests.get(BOSS_API_URL, timeout=15)
+        # Get data from both API endpoints using the headers
+        boss_response = requests.get(BOSS_API_URL, timeout=15, headers=headers)
         boss_response.raise_for_status()
         boss_data = boss_response.json()
 
-        creature_response = requests.get(CREATURE_API_URL, timeout=15)
+        creature_response = requests.get(CREATURE_API_URL, timeout=15, headers=headers)
         creature_response.raise_for_status()
         creature_data = creature_response.json()
         
