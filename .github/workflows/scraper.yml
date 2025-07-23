@@ -1,0 +1,45 @@
+# A descriptive name for your workflow
+name: Tibia Daily Scraper
+
+# Controls when the action will run
+on:
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+
+  # Runs on a schedule using cron syntax (UTC time)
+  schedule:
+    # This runs at 08:15 UTC every day, shortly after Tibia's server save.
+    - cron: '15 8 * * *'
+
+# Defines the job that will be executed
+jobs:
+  scrape-and-post:
+    # The type of virtual machine to run the job on
+    runs-on: ubuntu-latest
+
+    # The sequence of tasks to perform
+    steps:
+      # 1. Checks-out your repository's code so the job can access it
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      # 2. Sets up the Python environment
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      # 3. Installs the Python libraries from your requirements.txt file
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # 4. Installs the browsers needed by Playwright
+      - name: Install Playwright browsers
+        run: playwright install
+
+      # 5. Runs your Python script
+      - name: Run the Tibia scraper script
+        env:
+          # This securely passes your Discord webhook from GitHub Secrets to the script
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: python tibia_embed_scraper.py
