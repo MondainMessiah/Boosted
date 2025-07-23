@@ -30,14 +30,13 @@ def scrape_tibia_data():
             cookie_button = page.locator("button:has-text('Accept all'), button:has-text('Accept')").first
             print(" -> Cookie consent banner found. Clicking accept...")
             cookie_button.click(timeout=5000)
-            # Wait a moment for the banner to disappear
             page.wait_for_timeout(2000)
         except Exception:
             print(" -> No cookie consent banner found, or already accepted.")
 
         # --- Step 2: Scrape Boosted Boss Info ---
-        # A more intelligent way to find the card: find the title, then find its parent card
-        boss_title = page.locator("h5:has-text('Boosted Boss')")
+        # Corrected selector: The title is in a <b> tag, not an <h5>
+        boss_title = page.locator("b:has-text('Boosted Boss')")
         boss_card = boss_title.locator("xpath=./ancestor::div[contains(@class, 'card')]")
 
         boss_card.scroll_into_view_if_needed()
@@ -51,7 +50,8 @@ def scrape_tibia_data():
         print(f" -> Found Boosted Boss: {boss_name.strip()}")
 
         # --- Step 3: Scrape Boosted Creature Info ---
-        creature_title = page.locator("h5:has-text('Boosted Creature')")
+        # Corrected selector: The title is in a <b> tag, not an <h5>
+        creature_title = page.locator("b:has-text('Boosted Creature')")
         creature_card = creature_title.locator("xpath=./ancestor::div[contains(@class, 'card')]")
 
         creature_card.scroll_into_view_if_needed()
