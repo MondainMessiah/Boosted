@@ -3,88 +3,65 @@
 import os
 import requests
 import json
-from playwright.sync_api import sync_playwright
 
 # --- CONFIGURATION ---
-STATS_URL = "https://www.tibiastatistic.com/"
+BOSS_API_URL = "https://api.tibiadata.com/v4/boostablebosses"
+CREATURE_API_URL = "https://api.tibiadata.com/v4/creatures"
 DISCORD_WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL")
-PLACEHOLDER_IMAGE_URL = "https://i.imgur.com/2PjQ33L.png"
 
 # --- DISCORD EMBED COLORS ---
 COLOR_BOSS = 16435221
 COLOR_CREATURE = 3899902
+COLOR_ERROR = 15548997 # Red
 
-def scrape_tibia_data():
-    """Scrapes boosted boss and creature info from TibiaStatistic."""
-    with sync_playwright() as p:
-        browser = p.chromium.launch()
-        page = browser.new_page()
+def get_daily_data():
+    """Gets daily data directly from the TibiaData API."""
+    print("Requesting data from TibiaData API...")
+    headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+    }
+
+    try:
+        boss_response = requests.get(BOSS_API_URL, timeout=15, headers=headers)
+        boss_response.raise_for_status()
+        boss_data = boss_response.json()
+
+        creature_response = requests.get(CREATURE_API_URL, timeout=15, headers=headers)
+        creature_response.raise_for_status()
+        creature_data = creature_response.json()
         
-        print(f"Navigating to {STATS_URL}...")
-        page.goto(STATS_URL, wait_until="networkidle")
-
-        # --- Handle Cookie Consent Banner ---
-        try:
-            cookie_button = page.locator("button:has-text('Accept all'), button:has-text('Accept')").first
-            print(" -> Cookie consent banner found. Clicking accept...")
-            cookie_button.click(timeout=5000)
-            page.wait_for_timeout(2000)
-        except Exception:
-            print(" -> No cookie consent banner found, or already accepted.")
-
-        # --- Scrape using card position, not title text ---
-        # Find the row containing the main info cards
-        card_row = page.locator("div.row.mt-4")
-
-        # The first card in the row is the Boosted Boss
-        boss_card = card_row.locator("div.card").nth(0)
-        boss_card.scroll_into_view_if_needed()
-        boss_name = boss_card.locator("div.card-body").inner_text()
-        try:
-            boss_thumb_url = boss_card.locator("img").get_attribute('src', timeout=5000)
-        except Exception:
-            print(" -> Boss thumbnail not found. Using placeholder.")
-            boss_thumb_url = PLACEHOLDER_IMAGE_URL
-        print(f" -> Found Boosted Boss: {boss_name.strip()}")
-
-        # The second card in the row is the Boosted Creature
-        creature_card = card_row.locator("div.card").nth(1)
-        creature_card.scroll_into_view_if_needed()
-        creature_name = creature_card.locator("div.card-body").inner_text()
-        try:
-            creature_thumb_url = creature_card.locator("img").get_attribute('src', timeout=5000)
-        except Exception:
-            print(" -> Creature thumbnail not found. Using placeholder.")
-            creature_thumb_url = PLACEHOLDER_IMAGE_URL
-        print(f" -> Found Boosted Creature: {creature_name.strip()}")
-        
-        browser.close()
+        boosted_boss = boss_data.get("boostable_bosses", {}).get("boosted", {})
+        boosted_creature = creature_data.get("creatures", {}).get("boosted", {})
         
         return {
-            "boss": {"name": boss_name.strip(), "thumb_url": boss_thumb_url},
-            "creature": {"name": creature_name.strip(), "thumb_url": creature_thumb_url}
+            "status": "success",
+            "boss": { "name": boosted_boss.get("name", "Not Found"), "thumb_url": boosted_boss.get("image_url", ""), "hp": "?", "exp": "?" },
+            "creature": { "name": boosted_creature.get("name", "Not Found"), "thumb_url": boosted_creature.get("image_url", ""), "hp": "?", "exp": "?" }
         }
+    except requests.exceptions.RequestException as e:
+        print(f"Error fetching data from API: {e}")
+        return {"status": "error", "message": str(e)}
 
 def post_to_discord(data):
     """Formats the data into embeds and posts it to Discord."""
-    if not DISCORD_WEBHOOK_URL:
-        print("Error: DISCORD_WEBHOOK_URL not set.")
+    if not data or not DISCORD_WEBHOOK_URL:
         return
-        
-    payload = {
-        "embeds": [
-            {
-                "color": COLOR_BOSS,
-                "author": {"name": f"🟡 Boosted Boss: {data['boss']['name']}"},
-                "thumbnail": {"url": data['boss']['thumb_url']}
-            },
-            {
-                "color": COLOR_CREATURE,
-                "author": {"name": f"🔵 Boosted Creature: {data['creature']['name']}"},
-                "thumbnail": {"url": data['creature']['thumb_url']}
-            }
-        ]
-    }
+
+    if data.get("status") == "error":
+        payload = {
+            "embeds": [{
+                "color": COLOR_ERROR,
+                "title": "⚠️ Scraper Error",
+                "description": f"Could not retrieve daily info.\nThe API returned an error:\n`{data['message']}`"
+            }]
+        }
+    else:
+        payload = {
+            "embeds": [
+                {"color": COLOR_BOSS, "author": {"name": f"🟡 Boosted Boss: {data['boss']['name']}"}, "thumbnail": {"url": data['boss']['thumb_url']}, "fields": [{"name": "HP", "value": data['boss']['hp'], "inline": True}, {"name": "EXP", "value": data['boss']['exp'], "inline": True}]},
+                {"color": COLOR_CREATURE, "author": {"name": f"🔵 Boosted Creature: {data['creature']['name']}"}, "thumbnail": {"url": data['creature']['thumb_url']}, "fields": [{"name": "HP", "value": data['creature']['hp'], "inline": True}, {"name": "EXP", "value": data['creature']['exp'], "inline": True}]}
+            ]
+        }
     
     headers = {"Content-Type": "application/json"}
     try:
@@ -93,11 +70,11 @@ def post_to_discord(data):
             print(f"Post successful! Discord responded with status code: {response.status_code}")
         else:
             print(f"Post failed! Discord responded with status code: {response.status_code}")
-            print(f"Response body: {response.text}")
     except requests.exceptions.RequestException as e:
-        print(f"An error occurred: {e}")
+        print(f"An error occurred while posting to Discord: {e}")
 
 if __name__ == "__main__":
-    scraped_data = scrape_tibia_data()
-    print(f"Scraped Data: {scraped_data}")
-    post_to_discord(scraped_data)
+    daily_data = get_daily_data()
+    if daily_data:
+        print(f"Result: {daily_data}")
+        post_to_discord(daily_data)
