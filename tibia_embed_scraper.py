@@ -3,54 +3,67 @@
 import os
 import requests
 import json
+from urllib.parse import urljoin
 from playwright.sync_api import sync_playwright
 
 # --- CONFIGURATION ---
-BOSS_LIBRARY_URL = "https://www.tibia.com/library/?subtopic=boostablebosses"
-CREATURE_LIBRARY_URL = "https://www.tibia.com/library/?subtopic=creatures"
+BASE_URL = "https://tibiavip.app/"
 DISCORD_WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL")
+# A 1x1 transparent pixel to use as a placeholder when no image is found
+PLACEHOLDER_IMAGE_URL = "https://i.imgur.com/2PjQ33L.png"
 
 # --- DISCORD EMBED COLORS ---
 COLOR_BOSS = 16435221
 COLOR_CREATURE = 3899902
 
+def get_creature_details(page, creature_url):
+    """Navigates to the tibiavip detail page to get HP and EXP."""
+    print(f"  -> Navigating to {creature_url} for details...")
+    try:
+        page.goto(creature_url, wait_until="domcontentloaded")
+        hp = page.locator('dt:has-text("Hitpoints") + dd').text_content()
+        exp = page.locator('dt:has-text("Experience") + dd').text_content()
+        return hp.strip(), exp.strip()
+    except Exception as e:
+        print(f"  -> Could not retrieve details for {creature_url}. Error: {e}")
+        return "?", "?"
+
 def scrape_tibia_data():
-    """Scrapes boosted boss and creature from their official library pages."""
+    """Scrapes data from the reliable tibiavip.app dashboard."""
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page()
         
-        # --- Part 1: Scrape Boosted Boss ---
-        print(f"Navigating to {BOSS_LIBRARY_URL}...")
-        page.goto(BOSS_LIBRARY_URL, wait_until="networkidle")
-        
-        # Corrected selector: Find the table cell with the light green background color.
-        # NOTE: This is still fragile and may change on the website.
-        boosted_boss_cell = page.locator("td[style*='background-color: #d5f5d5']")
-        
-        # The name is the text content of this cell.
-        boss_name = boosted_boss_cell.inner_text()
-        boss_thumb_url = boosted_boss_cell.locator("img").get_attribute('src')
-        
-        print(f" -> Found Boosted Boss: {boss_name}")
+        print(f"Navigating to {BASE_URL}...")
+        page.goto(BASE_URL, wait_until="networkidle")
 
-        # --- Part 2: Scrape Boosted Creature ---
-        print(f"Navigating to {CREATURE_LIBRARY_URL}...")
-        page.goto(CREATURE_LIBRARY_URL, wait_until="networkidle")
+        # --- Scrape Boss Info ---
+        boss_card = page.locator('div:has(p:has-text("Boosted Boss")) + div a')
+        boss_name = boss_card.locator('p.font-bold').text_content()
+        try:
+            boss_thumb_url = urljoin(BASE_URL, boss_card.locator('img').get_attribute('src', timeout=1000))
+        except Exception:
+            print(" -> Boss thumbnail not found. Using placeholder.")
+            boss_thumb_url = PLACEHOLDER_IMAGE_URL
+        boss_page_url = urljoin(BASE_URL, boss_card.get_attribute('href'))
+        boss_hp, boss_exp = get_creature_details(page, boss_page_url)
 
-        # A more reliable selector: Find the div that contains the text "Boosted Creature".
-        boosted_creature_div = page.locator("div.Text:has-text('Boosted Creature')")
-        creature_name = boosted_creature_div.locator("a").inner_text()
-        creature_thumb_url = boosted_creature_div.locator("img").get_attribute('src')
+        # --- Scrape Creature Info ---
+        creature_card = page.locator('div:has(p:has-text("Boosted Creature")) + div a')
+        creature_name = creature_card.locator('p.font-bold').text_content()
+        try:
+            creature_thumb_url = urljoin(BASE_URL, creature_card.locator('img').get_attribute('src', timeout=1000))
+        except Exception:
+            print(" -> Creature thumbnail not found. Using placeholder.")
+            creature_thumb_url = PLACEHOLDER_IMAGE_URL
+        creature_page_url = urljoin(BASE_URL, creature_card.get_attribute('href'))
+        creature_hp, creature_exp = get_creature_details(page, creature_page_url)
         
-        print(f" -> Found Boosted Creature: {creature_name}")
-
         browser.close()
         
-        # NOTE: HP/EXP are not available on these pages.
         return {
-            "boss": {"name": boss_name, "hp": "?", "exp": "?", "thumb_url": boss_thumb_url},
-            "creature": {"name": creature_name, "hp": "?", "exp": "?", "thumb_url": creature_thumb_url}
+            "boss": {"name": boss_name, "hp": boss_hp, "exp": boss_exp, "thumb_url": boss_thumb_url},
+            "creature": {"name": creature_name, "hp": creature_hp, "exp": creature_exp, "thumb_url": creature_thumb_url}
         }
 
 def post_to_discord(data):
