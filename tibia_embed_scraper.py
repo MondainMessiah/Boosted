@@ -67,15 +67,14 @@ def get_details_from_wiki(creature_name):
                 print("    -> Modern infobox image not found, trying old template.")
                 image_url = page.locator("table.infobox .image img").get_attribute('src', timeout=2000)
 
-            # Try to get stats from the modern infobox first
+            # Try to get stats from the modern infobox first with more robust selectors
             try:
-                hp = page.locator('aside.portable-infobox div[data-source="hitpoints"] div.pi-data-value').text_content(timeout=2000)
-                exp = page.locator('aside.portable-infobox div[data-source="experience"] div.pi-data-value').text_content(timeout=2000)
+                hp = page.locator(".pi-item:has-text('Hitpoints') .pi-data-value").first.text_content(timeout=2000)
+                exp = page.locator(".pi-item:has-text('Experience') .pi-data-value").first.text_content(timeout=2000)
             except Exception:
                 # If it fails, try the older infobox template
                 print("    -> Modern infobox stats not found, trying old template.")
                 hp = page.locator("th:has-text('Hitpoints:') + td").text_content(timeout=2000)
-                # CORRECTED a "Experience Points:" to "Experience:"
                 exp = page.locator("th:has-text('Experience:') + td").text_content(timeout=2000)
             
             print(f"  -> Found details for {creature_name}")
