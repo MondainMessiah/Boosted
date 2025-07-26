@@ -25,18 +25,10 @@ def get_daily_data():
         boss_response = requests.get(BOSS_API_URL, timeout=15, headers=headers)
         boss_response.raise_for_status()
         boss_data = boss_response.json()
-        
-        # --- DEBUGGING LINE ---
-        print("--- RAW BOSS API RESPONSE ---")
-        print(boss_data)
 
         creature_response = requests.get(CREATURE_API_URL, timeout=15, headers=headers)
         creature_response.raise_for_status()
         creature_data = creature_response.json()
-
-        # --- DEBUGGING LINE ---
-        print("--- RAW CREATURE API RESPONSE ---")
-        print(creature_data)
         
         boosted_boss = boss_data.get("boostable_bosses", {}).get("boosted", {})
         boosted_creature = creature_data.get("creatures", {}).get("boosted", {})
@@ -55,6 +47,7 @@ def post_to_discord(data):
     if not data or not DISCORD_WEBHOOK_URL:
         return
 
+    # Handle API error case
     if data.get("status") == "error":
         payload = {
             "embeds": [{
@@ -82,6 +75,10 @@ def post_to_discord(data):
 
         payload = {"embeds": [boss_embed, creature_embed]}
     
+    # --- DEBUGGING LINE ---
+    print("--- FINAL PAYLOAD TO DISCORD ---")
+    print(json.dumps(payload, indent=2))
+
     headers = {"Content-Type": "application/json"}
     try:
         response = requests.post(DISCORD_WEBHOOK_URL, data=json.dumps(payload), headers=headers)
