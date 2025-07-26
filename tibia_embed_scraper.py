@@ -43,11 +43,11 @@ def get_daily_data():
         return {"status": "error", "message": str(e)}
 
 def post_to_discord(data):
-    """Formats the data into embeds and posts it to Discord."""
+    """Downloads images and posts them as attachments to Discord."""
     if not data or not DISCORD_WEBHOOK_URL:
         return
 
-    # Handle API error case
+    # Handle API error case first
     if data.get("status") == "error":
         payload = {
             "embeds": [{
@@ -56,32 +56,51 @@ def post_to_discord(data):
                 "description": f"Could not retrieve daily info.\nThe API returned an error:\n`{data['message']}`"
             }]
         }
-    else:
-        # Build the boss embed
-        boss_embed = {
-            "color": COLOR_BOSS,
-            "author": {"name": f"🟡 Boosted Boss: {data['boss']['name']}"}
-        }
-        if data['boss']['thumb_url']:
-            boss_embed["thumbnail"] = {"url": data['boss']['thumb_url']}
+        requests.post(DISCORD_WEBHOOK_URL, json=payload)
+        return
 
-        # Build the creature embed
-        creature_embed = {
-            "color": COLOR_CREATURE,
-            "author": {"name": f"🔵 Boosted Creature: {data['creature']['name']}"}
-        }
-        if data['creature']['thumb_url']:
-            creature_embed["thumbnail"] = {"url": data['creature']['thumb_url']}
-
-        payload = {"embeds": [boss_embed, creature_embed]}
+    # --- Build Embeds and Download Images ---
+    boss_embed = {
+        "color": COLOR_BOSS,
+        "author": {"name": f"🟡 Boosted Boss: {data['boss']['name']}"}
+    }
+    creature_embed = {
+        "color": COLOR_CREATURE,
+        "author": {"name": f"🔵 Boosted Creature: {data['creature']['name']}"}
+    }
     
-    # --- DEBUGGING LINE ---
-    print("--- FINAL PAYLOAD TO DISCORD ---")
-    print(json.dumps(payload, indent=2))
+    files = {}
+    
+    # Download boss image if URL exists
+    if data['boss']['thumb_url']:
+        print(f" -> Downloading boss image from {data['boss']['thumb_url']}")
+        try:
+            image_response = requests.get(data['boss']['thumb_url'])
+            if image_response.status_code == 200:
+                files['boss_image.gif'] = image_response.content
+                boss_embed["thumbnail"] = {"url": "attachment://boss_image.gif"}
+        except Exception as e:
+            print(f" -> Failed to download boss image: {e}")
 
-    headers = {"Content-Type": "application/json"}
+    # Download creature image if URL exists
+    if data['creature']['thumb_url']:
+        print(f" -> Downloading creature image from {data['creature']['thumb_url']}")
+        try:
+            image_response = requests.get(data['creature']['thumb_url'])
+            if image_response.status_code == 200:
+                files['creature_image.gif'] = image_response.content
+                creature_embed["thumbnail"] = {"url": "attachment://creature_image.gif"}
+        except Exception as e:
+            print(f" -> Failed to download creature image: {e}")
+
+    # --- Send the final message ---
+    payload = {"embeds": [boss_embed, creature_embed]}
+    
     try:
-        response = requests.post(DISCORD_WEBHOOK_URL, data=json.dumps(payload), headers=headers)
+        # We send a multipart/form-data request when sending files
+        # The JSON for the embeds goes into the 'payload_json' form field
+        response = requests.post(DISCORD_WEBHOOK_URL, files=files, data={'payload_json': json.dumps(payload)})
+        
         if 200 <= response.status_code < 300:
             print(f"Post successful! Discord responded with status code: {response.status_code}")
         else:
