@@ -3,6 +3,7 @@
 import os
 import requests
 import json
+import re
 from urllib.parse import quote
 from playwright.sync_api import sync_playwright
 
@@ -60,7 +61,7 @@ def get_details_from_wiki(creature_name):
             hp = "?"
             exp = "?"
 
-            # Try to get image from multiple known layouts
+            # Try three different methods to find the image
             try:
                 image_url = page.locator("aside.portable-infobox .image img").get_attribute('src', timeout=1500)
             except Exception:
@@ -69,13 +70,20 @@ def get_details_from_wiki(creature_name):
                 except Exception:
                     image_url = page.locator("figure.creature img").get_attribute('src', timeout=1500)
 
-            # Try to get stats from multiple known layouts
+            # Try three different methods to find the stats
             try:
                 hp = page.locator(".pi-item:has-text('Hitpoints') .pi-data-value").first.text_content(timeout=1500)
                 exp = page.locator(".pi-item:has-text('Experience') .pi-data-value").first.text_content(timeout=1500)
             except Exception:
-                hp = page.locator("th:has-text('Hitpoints:') + td").text_content(timeout=1500)
-                exp = page.locator("th:has-text('Experience:') + td").text_content(timeout=1500)
+                try:
+                    hp = page.locator("th:has-text('Hitpoints:') + td").text_content(timeout=1500)
+                    exp = page.locator("th:has-text('Experience:') + td").text_content(timeout=1500)
+                except Exception:
+                    figcaption = page.locator("figure.creature figcaption").text_content(timeout=1500)
+                    hp_match = re.search(r'([\d,]+)\s*❤️', figcaption)
+                    exp_match = re.search(r'([\d,]+)\s*⚜️', figcaption)
+                    hp = hp_match.group(1) if hp_match else "?"
+                    exp = exp_match.group(1) if exp_match else "?"
             
             print(f"  -> Found details for {creature_name}")
             return {"thumb_url": image_url, "hp": hp.strip(), "exp": exp.strip()}
@@ -94,22 +102,23 @@ def post_to_discord(data):
     if "API Error" in [data['boss']['name'], data['creature']['name']]:
         payload = { "embeds": [{"color": COLOR_ERROR, "title": "⚠️ Scraper Error", "description": "Could not retrieve daily info from the TibiaData API." }] }
     else:
-        payload = {
-            "embeds": [
-                {
-                    "color": COLOR_BOSS,
-                    "author": {"name": f"🟡 Boosted Boss: {data['boss']['name']}"},
-                    "thumbnail": {"url": data['boss']['thumb_url']},
-                    "fields": [{"name": "HP", "value": str(data['boss']['hp']), "inline": True}, {"name": "EXP", "value": str(data['boss']['exp']), "inline": True}]
-                },
-                {
-                    "color": COLOR_CREATURE,
-                    "author": {"name": f"🔵 Boosted Creature: {data['creature']['name']}"},
-                    "thumbnail": {"url": data['creature']['thumb_url']},
-                    "fields": [{"name": "HP", "value": str(data['creature']['hp']), "inline": True}, {"name": "EXP", "value": str(data['creature']['exp']), "inline": True}]
-                }
-            ]
+        boss_embed = {
+            "color": COLOR_BOSS,
+            "author": {"name": f"🟡 Boosted Boss: {data['boss']['name']}"},
+            "fields": [{"name": "HP", "value": str(data['boss']['hp']), "inline": True}, {"name": "EXP", "value": str(data['boss']['exp']), "inline": True}]
         }
+        if data['boss']['thumb_url']:
+            boss_embed["thumbnail"] = {"url": data['boss']['thumb_url']}
+
+        creature_embed = {
+            "color": COLOR_CREATURE,
+            "author": {"name": f"🔵 Boosted Creature: {data['creature']['name']}"},
+            "fields": [{"name": "HP", "value": str(data['creature']['hp']), "inline": True}, {"name": "EXP", "value": str(data['creature']['exp']), "inline": True}]
+        }
+        if data['creature']['thumb_url']:
+            creature_embed["thumbnail"] = {"url": data['creature']['thumb_url']}
+
+        payload = {"embeds": [boss_embed, creature_embed]}
     
     headers = {"Content-Type": "application/json"}
     try:
