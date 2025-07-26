@@ -56,21 +56,25 @@ def post_to_discord(data):
             }]
         }
     else:
-        # HP and EXP are not provided by the API, so they are not included in the message
-        payload = {
-            "embeds": [
-                {
-                    "color": COLOR_BOSS,
-                    "author": {"name": f"🟡 Boosted Boss: {data['boss']['name']}"},
-                    "thumbnail": {"url": data['boss']['thumb_url']}
-                },
-                {
-                    "color": COLOR_CREATURE,
-                    "author": {"name": f"🔵 Boosted Creature: {data['creature']['name']}"},
-                    "thumbnail": {"url": data['creature']['thumb_url']}
-                }
-            ]
+        # Build the boss embed
+        boss_embed = {
+            "color": COLOR_BOSS,
+            "author": {"name": f"🟡 Boosted Boss: {data['boss']['name']}"}
         }
+        # Only add the thumbnail if a valid URL was found
+        if data['boss']['thumb_url']:
+            boss_embed["thumbnail"] = {"url": data['boss']['thumb_url']}
+
+        # Build the creature embed
+        creature_embed = {
+            "color": COLOR_CREATURE,
+            "author": {"name": f"🔵 Boosted Creature: {data['creature']['name']}"}
+        }
+        # Only add the thumbnail if a valid URL was found
+        if data['creature']['thumb_url']:
+            creature_embed["thumbnail"] = {"url": data['creature']['thumb_url']}
+
+        payload = {"embeds": [boss_embed, creature_embed]}
     
     headers = {"Content-Type": "application/json"}
     try:
@@ -79,6 +83,7 @@ def post_to_discord(data):
             print(f"Post successful! Discord responded with status code: {response.status_code}")
         else:
             print(f"Post failed! Discord responded with status code: {response.status_code}")
+            print(f"Response body: {response.text}")
     except requests.exceptions.RequestException as e:
         print(f"An error occurred while posting to Discord: {e}")
 
