@@ -39,10 +39,13 @@ def get_boosted_names():
         print(f"Error fetching names from API: {e}")
         return "API Error", "API Error"
 
-def get_image_from_wiki(creature_name):
-    """Uses Playwright to get an image from a creature's TibiaWiki page."""
+def get_details_from_wiki(creature_name):
+    """
+    Uses Playwright to get details from a creature's TibiaWiki page,
+    handling multiple page templates.
+    """
     if creature_name.lower() in ["not found", "api error", "none"]:
-        return ""
+        return {"thumb_url": "", "hp": "?", "exp": "?"}
 
     with sync_playwright() as p:
         browser = p.chromium.launch()
@@ -50,23 +53,38 @@ def get_image_from_wiki(creature_name):
         formatted_name = quote(creature_name.replace(' ', '_'))
         creature_url = f"{WIKI_BASE_URL}{formatted_name}"
         
-        print(f"  -> Scraping {creature_url} for image...")
+        print(f"  -> Scraping {creature_url} for details...")
         try:
             page.goto(creature_url, wait_until="domcontentloaded")
             image_url = ""
-            # Try to get image from the modern infobox first
+            hp = "?"
+            exp = "?"
+
+            # Try three different methods to find the image
             try:
-                image_url = page.locator("aside.portable-infobox .image img").get_attribute('src', timeout=3000)
+                image_url = page.locator("aside.portable-infobox .image img").get_attribute('src', timeout=1500)
             except Exception:
-                # If it fails, try the older infobox template
-                print("    -> Modern infobox image not found, trying old template.")
-                image_url = page.locator("table.infobox .image img").get_attribute('src', timeout=3000)
+                try:
+                    print("    -> Modern infobox image not found, trying old template.")
+                    image_url = page.locator("table.infobox .image img").get_attribute('src', timeout=1500)
+                except Exception:
+                    print("    -> Old infobox image not found, trying main page figure.")
+                    image_url = page.locator("figure.creature img").get_attribute('src', timeout=1500)
+
+            # Try two different methods to find the stats
+            try:
+                hp = page.locator(".pi-item:has-text('Hitpoints') .pi-data-value").first.text_content(timeout=1500)
+                exp = page.locator(".pi-item:has-text('Experience') .pi-data-value").first.text_content(timeout=1500)
+            except Exception:
+                print("    -> Modern infobox stats not found, trying old template.")
+                hp = page.locator("th:has-text('Hitpoints:') + td").text_content(timeout=1500)
+                exp = page.locator("th:has-text('Experience:') + td").text_content(timeout=1500)
             
-            print(f"  -> Found image for {creature_name}")
-            return image_url
+            print(f"  -> Found details for {creature_name}")
+            return {"thumb_url": image_url, "hp": hp.strip(), "exp": exp.strip()}
         except Exception as e:
-            print(f"  -> Could not retrieve image for {creature_name}. Error: {e}")
-            return ""
+            print(f"  -> Could not retrieve any details for {creature_name}. Error: {e}")
+            return {"thumb_url": "", "hp": "?", "exp": "?"}
         finally:
             browser.close()
 
@@ -76,41 +94,3 @@ def post_to_discord(data):
         return
 
     # Handle API error case
-    if data["boss_name"] == "API Error" or data["creature_name"] == "API Error":
-        payload = { "embeds": [{"color": COLOR_ERROR, "title": "⚠️ Scraper Error", "description": "Could not retrieve daily info from the TibiaData API." }] }
-    else:
-        payload = {
-            "embeds": [
-                {
-                    "color": COLOR_BOSS,
-                    "author": {"name": f"🟡 Boosted Boss: {data['boss_name']}"},
-                    "thumbnail": {"url": data['boss_image']}
-                },
-                {
-                    "color": COLOR_CREATURE,
-                    "author": {"name": f"🔵 Boosted Creature: {data['creature_name']}"},
-                    "thumbnail": {"url": data['creature_image']}
-                }
-            ]
-        }
-    
-    headers = {"Content-Type": "application/json"}
-    requests.post(DISCORD_WEBHOOK_URL, data=json.dumps(payload), headers=headers)
-    print("Post to Discord complete.")
-
-if __name__ == "__main__":
-    boss_name, creature_name = get_boosted_names()
-    print(f"Found Names via API: Boss='{boss_name}', Creature='{creature_name}'")
-    
-    boss_image = get_image_from_wiki(boss_name)
-    creature_image = get_image_from_wiki(creature_name)
-    
-    final_data = {
-        "boss_name": boss_name,
-        "boss_image": boss_image,
-        "creature_name": creature_name,
-        "creature_image": creature_image
-    }
-    
-    print(f"Final Scraped Data: {final_data}")
-    post_to_discord(final_data)
