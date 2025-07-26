@@ -35,19 +35,55 @@ def get_daily_data():
         
         return {
             "status": "success",
-            "boss_name": boosted_boss.get("name", "Not Found"),
-            "creature_name": boosted_creature.get("name", "Not Found")
+            "boss": { "name": boosted_boss.get("name", "Not Found"), "thumb_url": boosted_boss.get("image_url", "") },
+            "creature": { "name": boosted_creature.get("name", "Not Found"), "thumb_url": boosted_creature.get("image_url", "") }
         }
     except requests.exceptions.RequestException as e:
         print(f"Error fetching data from API: {e}")
         return {"status": "error", "message": str(e)}
 
 def post_to_discord(data):
-    """Formats the data into text-only embeds and posts it to Discord."""
+    """Formats the data into embeds and posts it to Discord."""
     if not data or not DISCORD_WEBHOOK_URL:
         return
 
     if data.get("status") == "error":
         payload = {
             "embeds": [{
-                "color
+                "color": COLOR_ERROR,
+                "title": "⚠️ Scraper Error",
+                "description": f"Could not retrieve daily info.\nThe API returned an error:\n`{data['message']}`"
+            }]
+        }
+    else:
+        # HP and EXP are not provided by the API, so they are not included in the message
+        payload = {
+            "embeds": [
+                {
+                    "color": COLOR_BOSS,
+                    "author": {"name": f"🟡 Boosted Boss: {data['boss']['name']}"},
+                    "thumbnail": {"url": data['boss']['thumb_url']}
+                },
+                {
+                    "color": COLOR_CREATURE,
+                    "author": {"name": f"🔵 Boosted Creature: {data['creature']['name']}"},
+                    "thumbnail": {"url": data['creature']['thumb_url']}
+                }
+            ]
+        }
+    
+    headers = {"Content-Type": "application/json"}
+    try:
+        response = requests.post(DISCORD_WEBHOOK_URL, data=json.dumps(payload), headers=headers)
+        if 200 <= response.status_code < 300:
+            print(f"Post successful! Discord responded with status code: {response.status_code}")
+        else:
+            print(f"Post failed! Discord responded with status code: {response.status_code}")
+    except requests.exceptions.RequestException as e:
+        print(f"An error occurred while posting to Discord: {e}")
+
+if __name__ == "__main__":
+    daily_data = get_daily_data()
+    if daily_data:
+        print(f"Result: {daily_data}")
+        post_to_discord(daily_data)
