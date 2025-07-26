@@ -60,21 +60,20 @@ def get_details_from_wiki(creature_name):
             hp = "?"
             exp = "?"
 
+            # Try to get image from multiple known layouts
             try:
                 image_url = page.locator("aside.portable-infobox .image img").get_attribute('src', timeout=1500)
             except Exception:
                 try:
-                    print("    -> Modern infobox image not found, trying old template.")
                     image_url = page.locator("table.infobox .image img").get_attribute('src', timeout=1500)
                 except Exception:
-                    print("    -> Old infobox image not found, trying main page figure.")
                     image_url = page.locator("figure.creature img").get_attribute('src', timeout=1500)
 
+            # Try to get stats from multiple known layouts
             try:
                 hp = page.locator(".pi-item:has-text('Hitpoints') .pi-data-value").first.text_content(timeout=1500)
                 exp = page.locator(".pi-item:has-text('Experience') .pi-data-value").first.text_content(timeout=1500)
             except Exception:
-                print("    -> Modern infobox stats not found, trying old template.")
                 hp = page.locator("th:has-text('Hitpoints:') + td").text_content(timeout=1500)
                 exp = page.locator("th:has-text('Experience:') + td").text_content(timeout=1500)
             
@@ -87,25 +86,34 @@ def get_details_from_wiki(creature_name):
             browser.close()
 
 def post_to_discord(data):
-    """Formats the data into embeds and posts it to Discord with error checking."""
+    """Formats the data into embeds and posts it to Discord."""
     if not DISCORD_WEBHOOK_URL:
-        print("Error: DISCORD_WEBHOOK_URL not set.")
         return
 
+    # Handle API error case
     if "API Error" in [data['boss']['name'], data['creature']['name']]:
         payload = { "embeds": [{"color": COLOR_ERROR, "title": "⚠️ Scraper Error", "description": "Could not retrieve daily info from the TibiaData API." }] }
     else:
         payload = {
             "embeds": [
-                {"color": COLOR_BOSS, "author": {"name": f"🟡 Boosted Boss: {data['boss']['name']}"}, "thumbnail": {"url": data['boss']['thumb_url']}, "fields": [{"name": "HP", "value": str(data['boss']['hp']), "inline": True}, {"name": "EXP", "value": str(data['boss']['exp']), "inline": True}]},
-                {"color": COLOR_CREATURE, "author": {"name": f"🔵 Boosted Creature: {data['creature']['name']}"}, "thumbnail": {"url": data['creature']['thumb_url']}, "fields": [{"name": "HP", "value": str(data['creature']['hp']), "inline": True}, {"name": "EXP", "value": str(data['creature']['exp']), "inline": True}]}
+                {
+                    "color": COLOR_BOSS,
+                    "author": {"name": f"🟡 Boosted Boss: {data['boss']['name']}"},
+                    "thumbnail": {"url": data['boss']['thumb_url']},
+                    "fields": [{"name": "HP", "value": str(data['boss']['hp']), "inline": True}, {"name": "EXP", "value": str(data['boss']['exp']), "inline": True}]
+                },
+                {
+                    "color": COLOR_CREATURE,
+                    "author": {"name": f"🔵 Boosted Creature: {data['creature']['name']}"},
+                    "thumbnail": {"url": data['creature']['thumb_url']},
+                    "fields": [{"name": "HP", "value": str(data['creature']['hp']), "inline": True}, {"name": "EXP", "value": str(data['creature']['exp']), "inline": True}]
+                }
             ]
         }
     
     headers = {"Content-Type": "application/json"}
     try:
         response = requests.post(DISCORD_WEBHOOK_URL, data=json.dumps(payload), headers=headers)
-        # Check the response from Discord's server
         if 200 <= response.status_code < 300:
             print(f"Post successful! Discord responded with status code: {response.status_code}")
         else:
@@ -121,4 +129,10 @@ if __name__ == "__main__":
     boss_details = get_details_from_wiki(boss_name)
     creature_details = get_details_from_wiki(creature_name)
     
-    final_data
+    final_data = {
+        "boss": {"name": boss_name, **boss_details},
+        "creature": {"name": creature_name, **creature_details}
+    }
+    
+    print(f"Final Scraped Data: {final_data}")
+    post_to_discord(final_data)
