@@ -25,10 +25,18 @@ def get_daily_data():
         boss_response = requests.get(BOSS_API_URL, timeout=15, headers=headers)
         boss_response.raise_for_status()
         boss_data = boss_response.json()
+        
+        # --- DEBUGGING LINE ---
+        print("--- RAW BOSS API RESPONSE ---")
+        print(boss_data)
 
         creature_response = requests.get(CREATURE_API_URL, timeout=15, headers=headers)
         creature_response.raise_for_status()
         creature_data = creature_response.json()
+
+        # --- DEBUGGING LINE ---
+        print("--- RAW CREATURE API RESPONSE ---")
+        print(creature_data)
         
         boosted_boss = boss_data.get("boostable_bosses", {}).get("boosted", {})
         boosted_creature = creature_data.get("creatures", {}).get("boosted", {})
@@ -61,7 +69,6 @@ def post_to_discord(data):
             "color": COLOR_BOSS,
             "author": {"name": f"🟡 Boosted Boss: {data['boss']['name']}"}
         }
-        # Only add the thumbnail if a valid URL was found
         if data['boss']['thumb_url']:
             boss_embed["thumbnail"] = {"url": data['boss']['thumb_url']}
 
@@ -70,7 +77,6 @@ def post_to_discord(data):
             "color": COLOR_CREATURE,
             "author": {"name": f"🔵 Boosted Creature: {data['creature']['name']}"}
         }
-        # Only add the thumbnail if a valid URL was found
         if data['creature']['thumb_url']:
             creature_embed["thumbnail"] = {"url": data['creature']['thumb_url']}
 
