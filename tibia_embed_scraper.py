@@ -60,7 +60,6 @@ def get_details_from_wiki(creature_name):
             hp = "?"
             exp = "?"
 
-            # Try three different methods to find the image
             try:
                 image_url = page.locator("aside.portable-infobox .image img").get_attribute('src', timeout=1500)
             except Exception:
@@ -71,7 +70,6 @@ def get_details_from_wiki(creature_name):
                     print("    -> Old infobox image not found, trying main page figure.")
                     image_url = page.locator("figure.creature img").get_attribute('src', timeout=1500)
 
-            # Try two different methods to find the stats
             try:
                 hp = page.locator(".pi-item:has-text('Hitpoints') .pi-data-value").first.text_content(timeout=1500)
                 exp = page.locator(".pi-item:has-text('Experience') .pi-data-value").first.text_content(timeout=1500)
@@ -89,8 +87,38 @@ def get_details_from_wiki(creature_name):
             browser.close()
 
 def post_to_discord(data):
-    """Formats the data into embeds and posts it to Discord."""
+    """Formats the data into embeds and posts it to Discord with error checking."""
     if not DISCORD_WEBHOOK_URL:
+        print("Error: DISCORD_WEBHOOK_URL not set.")
         return
 
-    # Handle API error case
+    if "API Error" in [data['boss']['name'], data['creature']['name']]:
+        payload = { "embeds": [{"color": COLOR_ERROR, "title": "⚠️ Scraper Error", "description": "Could not retrieve daily info from the TibiaData API." }] }
+    else:
+        payload = {
+            "embeds": [
+                {"color": COLOR_BOSS, "author": {"name": f"🟡 Boosted Boss: {data['boss']['name']}"}, "thumbnail": {"url": data['boss']['thumb_url']}, "fields": [{"name": "HP", "value": str(data['boss']['hp']), "inline": True}, {"name": "EXP", "value": str(data['boss']['exp']), "inline": True}]},
+                {"color": COLOR_CREATURE, "author": {"name": f"🔵 Boosted Creature: {data['creature']['name']}"}, "thumbnail": {"url": data['creature']['thumb_url']}, "fields": [{"name": "HP", "value": str(data['creature']['hp']), "inline": True}, {"name": "EXP", "value": str(data['creature']['exp']), "inline": True}]}
+            ]
+        }
+    
+    headers = {"Content-Type": "application/json"}
+    try:
+        response = requests.post(DISCORD_WEBHOOK_URL, data=json.dumps(payload), headers=headers)
+        # Check the response from Discord's server
+        if 200 <= response.status_code < 300:
+            print(f"Post successful! Discord responded with status code: {response.status_code}")
+        else:
+            print(f"Post FAILED! Discord responded with status code: {response.status_code}")
+            print(f"Response body: {response.text}")
+    except requests.exceptions.RequestException as e:
+        print(f"An error occurred while posting to Discord: {e}")
+
+if __name__ == "__main__":
+    boss_name, creature_name = get_boosted_names()
+    print(f"Found Names via API: Boss='{boss_name}', Creature='{creature_name}'")
+    
+    boss_details = get_details_from_wiki(boss_name)
+    creature_details = get_details_from_wiki(creature_name)
+    
+    final_data
