@@ -3,7 +3,6 @@
 import os
 import requests
 import json
-from urllib.parse import quote
 
 # --- CONFIGURATION ---
 BOSS_API_URL = "https://api.tibiadata.com/v4/boostablebosses"
@@ -81,7 +80,6 @@ def post_to_discord(data):
     if data.get("status") == "error":
         payload = { "embeds": [{"color": COLOR_ERROR, "title": "⚠️ Scraper Error", "description": f"Could not retrieve daily info.\nThe API returned an error:\n`{data['message']}`" }] }
     else:
-        # Build the boss embed with the new layout
         boss_embed = {
             "color": COLOR_BOSS,
             "author": {"name": "🟡 Boosted Boss"},
@@ -90,9 +88,29 @@ def post_to_discord(data):
         if data['boss']['thumb_url']:
             boss_embed["image"] = {"url": data['boss']['thumb_url']}
 
-        # Build the creature embed with the new layout
         creature_embed = {
             "color": COLOR_CREATURE,
             "author": {"name": "🔵 Boosted Creature"},
             "title": data['creature']['name']
         }
+        if data['creature']['thumb_url']:
+            creature_embed["image"] = {"url": data['creature']['thumb_url']}
+
+        payload = {"embeds": [boss_embed, creature_embed]}
+    
+    headers = {"Content-Type": "application/json"}
+    try:
+        response = requests.post(DISCORD_WEBHOOK_URL, data=json.dumps(payload), headers=headers)
+        if 200 <= response.status_code < 300:
+            print(f"Post successful! Discord responded with status code: {response.status_code}")
+        else:
+            print(f"Post failed! Discord responded with status code: {response.status_code}")
+            print(f"Response body: {response.text}")
+    except requests.exceptions.RequestException as e:
+        print(f"An error occurred while posting to Discord: {e}")
+
+if __name__ == "__main__":
+    daily_data = get_daily_data()
+    if daily_data:
+        print(f"Result: {daily_data}")
+        post_to_discord(daily_data)
