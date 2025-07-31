@@ -18,7 +18,7 @@ def build_image_url(name):
     """Constructs the static image URL from a creature's name."""
     if not name or name == "Not Found":
         return ""
-    # Format name for the URL (e.g., "Putrid Mummy" -> "putridmummy")
+    # Format name for the URL (e.g., "The False God" -> "thefalsegod")
     formatted_name = name.lower().replace(' ', '')
     return f"https://static.tibia.com/images/global/header/monsters/{formatted_name}.gif"
 
