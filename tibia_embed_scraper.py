@@ -14,6 +14,14 @@ COLOR_BOSS = 16435221
 COLOR_CREATURE = 3899902
 COLOR_ERROR = 15548997 # Red
 
+def build_image_url(name):
+    """Constructs the static image URL from a creature's name."""
+    if not name or name == "Not Found":
+        return ""
+    # Format name for the URL (e.g., "Putrid Mummy" -> "putridmummy")
+    formatted_name = name.lower().replace(' ', '')
+    return f"https://static.tibia.com/images/global/header/monsters/{formatted_name}.gif"
+
 def get_daily_data():
     """Gets daily data directly from the TibiaData API."""
     print("Requesting data from TibiaData API...")
@@ -32,11 +40,14 @@ def get_daily_data():
         
         boosted_boss = boss_data.get("boostable_bosses", {}).get("boosted", {})
         boosted_creature = creature_data.get("creatures", {}).get("boosted", {})
+
+        boss_name = boosted_boss.get("name", "Not Found")
+        creature_name = boosted_creature.get("name", "Not Found")
         
         return {
             "status": "success",
-            "boss": { "name": boosted_boss.get("name", "Not Found"), "thumb_url": boosted_boss.get("image_url", "") },
-            "creature": { "name": boosted_creature.get("name", "Not Found"), "thumb_url": boosted_creature.get("image_url", "") }
+            "boss": { "name": boss_name, "thumb_url": build_image_url(boss_name) },
+            "creature": { "name": creature_name, "thumb_url": build_image_url(creature_name) }
         }
     except requests.exceptions.RequestException as e:
         print(f"Error fetching data from API: {e}")
@@ -56,6 +67,7 @@ def post_to_discord(data):
             }]
         }
     else:
+        # Build the boss embed
         boss_embed = {
             "color": COLOR_BOSS,
             "author": {"name": f"🟡 Boosted Boss: {data['boss']['name']}"}
@@ -63,6 +75,7 @@ def post_to_discord(data):
         if data['boss']['thumb_url']:
             boss_embed["thumbnail"] = {"url": data['boss']['thumb_url']}
 
+        # Build the creature embed
         creature_embed = {
             "color": COLOR_CREATURE,
             "author": {"name": f"🔵 Boosted Creature: {data['creature']['name']}"}
