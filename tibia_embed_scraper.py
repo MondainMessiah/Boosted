@@ -44,7 +44,7 @@ def build_draptor_image_url(name, is_boss):
         return ""
     formatted_name = name.replace(' ', '_')
     image_type = "bosses" if is_boss else "monsters"
-    url = f"https://tibiadraptor.com/images/{image_type}/{formatted_name}.png"
+    url = f"https://tibiadraptor.com/images/{image_type}/{formatted_name}.gif"
     # Verify the URL is valid
     try:
         if requests.head(url, timeout=5).status_code == 200:
@@ -109,7 +109,8 @@ def post_to_discord(data):
             "fields": [{"name": "HP", "value": str(data['boss']['hp']), "inline": True}, {"name": "EXP", "value": str(data['boss']['exp']), "inline": True}]
         }
         if data['boss']['image_url']:
-            boss_embed["image"] = {"url": data['boss']['image_url']}
+            # Changed "image" to "thumbnail" for the compact layout
+            boss_embed["thumbnail"] = {"url": data['boss']['image_url']}
 
         creature_embed = {
             "color": COLOR_CREATURE,
@@ -118,7 +119,8 @@ def post_to_discord(data):
             "fields": [{"name": "HP", "value": str(data['creature']['hp']), "inline": True}, {"name": "EXP", "value": str(data['creature']['exp']), "inline": True}]
         }
         if data['creature']['image_url']:
-            creature_embed["image"] = {"url": data['creature']['image_url']}
+            # Changed "image" to "thumbnail" for the compact layout
+            creature_embed["thumbnail"] = {"url": data['creature']['image_url']}
 
         payload = {"embeds": [boss_embed, creature_embed]}
     
