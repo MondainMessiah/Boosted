@@ -14,65 +14,87 @@ COLOR_BOSS = 16435221
 COLOR_CREATURE = 3899902
 COLOR_ERROR = 15548997 # Red
 
-def get_boosted_names():
-    """Gets the names of the boosted creatures from the TibiaData API."""
-    print("Requesting names from TibiaData API...")
-    headers = {'User-Agent': 'Mozilla/5.0'}
+def build_draptor_image_url(name, is_boss):
+    """Constructs the tibiadraptor.com image URL from a creature's name."""
+    if not name or name == "Not Found":
+        return ""
+    
+    formatted_name = name.replace(' ', '_')
+    image_type = "bosses" if is_boss else "monsters"
+    
+    return f"https://tibiadraptor.com/images/{image_type}/{formatted_name}.png"
+
+def verify_image_url(url):
+    """Checks if an image URL is valid by sending a HEAD request."""
+    if not url:
+        return False
+    try:
+        response = requests.head(url, timeout=5)
+        if response.status_code == 200:
+            print(f"  -> Image verified: {url}")
+            return True
+    except requests.exceptions.RequestException:
+        pass
+    print(f"  -> Image link is broken: {url}")
+    return False
+
+def get_daily_data():
+    """Gets daily data, builds image URLs, and verifies them."""
+    print("Requesting data from TibiaData API...")
+    headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+    }
+
     try:
         boss_response = requests.get(BOSS_API_URL, timeout=15, headers=headers)
         boss_response.raise_for_status()
         boss_data = boss_response.json()
-        boss_name = boss_data.get("boostable_bosses", {}).get("boosted", {}).get("name", "Not Found")
 
         creature_response = requests.get(CREATURE_API_URL, timeout=15, headers=headers)
         creature_response.raise_for_status()
         creature_data = creature_response.json()
-        creature_name = creature_data.get("creatures", {}).get("boosted", {}).get("name", "Not Found")
         
-        return boss_name, creature_name
-    except requests.exceptions.RequestException as e:
-        print(f"Error fetching names from API: {e}")
-        return "API Error", "API Error"
+        boosted_boss = boss_data.get("boostable_bosses", {}).get("boosted", {})
+        boosted_creature = creature_data.get("creatures", {}).get("boosted", {})
+        
+        boss_name = boosted_boss.get("name", "Not Found")
+        creature_name = boosted_creature.get("name", "Not Found")
 
-def build_draptor_image_url(name, is_boss):
-    """Constructs the tibiadraptor.com image URL from a creature's name."""
-    if not name or name.lower() in ["not found", "api error"]:
-        return ""
-    formatted_name = name.replace(' ', '_')
-    image_type = "bosses" if is_boss else "monsters"
-    url = f"https://tibiadraptor.com/images/{image_type}/{formatted_name}.gif"
-    try:
-        if requests.head(url, timeout=5).status_code == 200:
-            print(f"  -> Image verified: {url}")
-            return url
-    except requests.exceptions.RequestException:
-        pass
-    print(f"  -> Image link is broken: {url}")
-    return ""
+        boss_url = build_draptor_image_url(boss_name, is_boss=True)
+        creature_url = build_draptor_image_url(creature_name, is_boss=False)
+
+        return {
+            "status": "success",
+            "boss": { "name": boss_name, "thumb_url": boss_url if verify_image_url(boss_url) else "" },
+            "creature": { "name": creature_name, "thumb_url": creature_url if verify_image_url(creature_url) else "" }
+        }
+    except requests.exceptions.RequestException as e:
+        print(f"Error fetching data from API: {e}")
+        return {"status": "error", "message": str(e)}
 
 def post_to_discord(data):
     """Formats the data into embeds and posts it to Discord."""
-    if not DISCORD_WEBHOOK_URL:
+    if not data or not DISCORD_WEBHOOK_URL:
         return
 
-    if "API Error" in [data['boss']['name'], data['creature']['name']]:
-        payload = { "embeds": [{"color": COLOR_ERROR, "title": "⚠️ Scraper Error", "description": "Could not retrieve daily info from the TibiaData API." }] }
+    if data.get("status") == "error":
+        payload = { "embeds": [{"color": COLOR_ERROR, "title": "⚠️ Scraper Error", "description": f"Could not retrieve daily info.\nThe API returned an error:\n`{data['message']}`" }] }
     else:
         boss_embed = {
             "color": COLOR_BOSS,
             "author": {"name": "🟡 Boosted Boss"},
             "title": data['boss']['name']
         }
-        if data['boss']['image_url']:
-            boss_embed["image"] = {"url": data['boss']['image_url']}
+        if data['boss']['thumb_url']:
+            boss_embed["image"] = {"url": data['boss']['thumb_url']}
 
         creature_embed = {
             "color": COLOR_CREATURE,
             "author": {"name": "🔵 Boosted Creature"},
             "title": data['creature']['name']
         }
-        if data['creature']['image_url']:
-            creature_embed["image"] = {"url": data['creature']['image_url']}
+        if data['creature']['thumb_url']:
+            creature_embed["image"] = {"url": data['creature']['thumb_url']}
 
         payload = {"embeds": [boss_embed, creature_embed]}
     
@@ -82,22 +104,13 @@ def post_to_discord(data):
         if 200 <= response.status_code < 300:
             print(f"Post successful! Discord responded with status code: {response.status_code}")
         else:
-            print(f"Post FAILED! Discord responded with status code: {response.status_code}")
+            print(f"Post failed! Discord responded with status code: {response.status_code}")
             print(f"Response body: {response.text}")
     except requests.exceptions.RequestException as e:
         print(f"An error occurred while posting to Discord: {e}")
 
 if __name__ == "__main__":
-    boss_name, creature_name = get_boosted_names()
-    print(f"Found Names via API: Boss='{boss_name}', Creature='{creature_name}'")
-    
-    boss_image_url = build_draptor_image_url(boss_name, is_boss=True)
-    creature_image_url = build_draptor_image_url(creature_name, is_boss=False)
-    
-    final_data = {
-        "boss": {"name": boss_name, "image_url": boss_image_url},
-        "creature": {"name": creature_name, "image_url": creature_image_url}
-    }
-    
-    print(f"Final Scraped Data: {final_data}")
-    post_to_discord(final_data)
+    daily_data = get_daily_data()
+    if daily_data:
+        print(f"Result: {daily_data}")
+        post_to_discord(daily_data)
