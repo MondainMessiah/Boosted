@@ -45,7 +45,6 @@ def build_draptor_image_url(name, is_boss):
     formatted_name = name.replace(' ', '_')
     image_type = "bosses" if is_boss else "monsters"
     url = f"https://tibiadraptor.com/images/{image_type}/{formatted_name}.gif"
-    # Verify the URL is valid
     try:
         if requests.head(url, timeout=5).status_code == 200:
             print(f"  -> Image verified: {url}")
@@ -71,21 +70,33 @@ def get_stats_from_wiki(creature_name):
             page.goto(creature_url, wait_until="domcontentloaded")
             hp = "?"
             exp = "?"
-            # Try three different methods to find the stats
+
+            # Try to get HP from modern template
             try:
-                hp = page.locator(".pi-item:has-text('Hitpoints') .pi-data-value").first.text_content(timeout=1500)
-                exp = page.locator(".pi-item:has-text('Experience') .pi-data-value").first.text_content(timeout=1500)
+                hp = page.locator(".pi-item:has-text('Hitpoints') .pi-data-value").first.text_content(timeout=1000)
             except Exception:
+                # Fallback to old template for HP
                 try:
-                    hp = page.locator("th:has-text('Hitpoints:') + td").text_content(timeout=1500)
-                    exp = page.locator("th:has-text('Experience:') + td").text_content(timeout=1500)
+                    hp = page.locator("th:has-text('Hitpoints:') + td").text_content(timeout=1000)
                 except Exception:
-                    figcaption = page.locator("figure.creature figcaption").text_content(timeout=1500)
+                     # Fallback to figure template for HP
+                    figcaption = page.locator("figure.creature figcaption").text_content(timeout=1000)
                     hp_match = re.search(r'([\d,]+)\s*❤️', figcaption)
-                    exp_match = re.search(r'([\d,]+)\s*⚜️', figcaption)
                     hp = hp_match.group(1) if hp_match else "?"
+
+            # Try to get EXP from modern template
+            try:
+                exp = page.locator(".pi-item:has-text('Experience') .pi-data-value").first.text_content(timeout=1000)
+            except Exception:
+                # Fallback to old template for EXP
+                try:
+                    exp = page.locator("th:has-text('Experience:') + td").text_content(timeout=1000)
+                except Exception:
+                    # Fallback to figure template for EXP
+                    figcaption = page.locator("figure.creature figcaption").text_content(timeout=1000)
+                    exp_match = re.search(r'([\d,]+)\s*⚜️', figcaption)
                     exp = exp_match.group(1) if exp_match else "?"
-            
+
             print(f"  -> Found stats for {creature_name}")
             return {"hp": hp.strip(), "exp": exp.strip()}
         except Exception as e:
@@ -109,7 +120,6 @@ def post_to_discord(data):
             "fields": [{"name": "HP", "value": str(data['boss']['hp']), "inline": True}, {"name": "EXP", "value": str(data['boss']['exp']), "inline": True}]
         }
         if data['boss']['image_url']:
-            # Changed "image" to "thumbnail" for the compact layout
             boss_embed["thumbnail"] = {"url": data['boss']['image_url']}
 
         creature_embed = {
@@ -119,7 +129,6 @@ def post_to_discord(data):
             "fields": [{"name": "HP", "value": str(data['creature']['hp']), "inline": True}, {"name": "EXP", "value": str(data['creature']['exp']), "inline": True}]
         }
         if data['creature']['image_url']:
-            # Changed "image" to "thumbnail" for the compact layout
             creature_embed["thumbnail"] = {"url": data['creature']['image_url']}
 
         payload = {"embeds": [boss_embed, creature_embed]}
