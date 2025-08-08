@@ -1,9 +1,9 @@
-name: Tibia Daily Scraper
+Name: Tibia Daily Scraper
 
 on:
   workflow_dispatch:
   schedule:
-    - cron: '0 9 * * *'
+    - cron: '15 8 * * *'
 
 jobs:
   scrape-and-post:
