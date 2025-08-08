@@ -3,14 +3,10 @@
 import os
 import requests
 import json
-import re
-from urllib.parse import quote
-from playwright.sync_api import sync_playwright
 
 # --- CONFIGURATION ---
 BOSS_API_URL = "https://api.tibiadata.com/v4/boostablebosses"
 CREATURE_API_URL = "https://api.tibiadata.com/v4/creatures"
-WIKI_BASE_URL = "https://tibia.fandom.com/wiki/"
 DISCORD_WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL")
 
 # --- DISCORD EMBED COLORS ---
@@ -44,8 +40,7 @@ def build_draptor_image_url(name, is_boss):
         return ""
     formatted_name = name.replace(' ', '_')
     image_type = "bosses" if is_boss else "monsters"
-    url = f"https://tibiadraptor.com/images/{image_type}/{formatted_name}.png"
-    # Verify the URL is valid
+    url = f"https://tibiadraptor.com/images/{image_type}/{formatted_name}.gif"
     try:
         if requests.head(url, timeout=5).status_code == 200:
             print(f"  -> Image verified: {url}")
@@ -54,45 +49,6 @@ def build_draptor_image_url(name, is_boss):
         pass
     print(f"  -> Image link is broken: {url}")
     return ""
-
-def get_stats_from_wiki(creature_name):
-    """Uses Playwright to get HP & EXP from a creature's TibiaWiki page."""
-    if creature_name.lower() in ["not found", "api error", "none"]:
-        return {"hp": "?", "exp": "?"}
-
-    with sync_playwright() as p:
-        browser = p.chromium.launch()
-        page = browser.new_page()
-        formatted_name = quote(creature_name.replace(' ', '_'))
-        creature_url = f"{WIKI_BASE_URL}{formatted_name}"
-        
-        print(f"  -> Scraping {creature_url} for stats...")
-        try:
-            page.goto(creature_url, wait_until="domcontentloaded")
-            hp = "?"
-            exp = "?"
-            # Try three different methods to find the stats
-            try:
-                hp = page.locator(".pi-item:has-text('Hitpoints') .pi-data-value").first.text_content(timeout=1500)
-                exp = page.locator(".pi-item:has-text('Experience') .pi-data-value").first.text_content(timeout=1500)
-            except Exception:
-                try:
-                    hp = page.locator("th:has-text('Hitpoints:') + td").text_content(timeout=1500)
-                    exp = page.locator("th:has-text('Experience:') + td").text_content(timeout=1500)
-                except Exception:
-                    figcaption = page.locator("figure.creature figcaption").text_content(timeout=1500)
-                    hp_match = re.search(r'([\d,]+)\s*❤️', figcaption)
-                    exp_match = re.search(r'([\d,]+)\s*⚜️', figcaption)
-                    hp = hp_match.group(1) if hp_match else "?"
-                    exp = exp_match.group(1) if exp_match else "?"
-            
-            print(f"  -> Found stats for {creature_name}")
-            return {"hp": hp.strip(), "exp": exp.strip()}
-        except Exception as e:
-            print(f"  -> Could not retrieve stats for {creature_name}. Error: {e}")
-            return {"hp": "?", "exp": "?"}
-        finally:
-            browser.close()
 
 def post_to_discord(data):
     """Formats the data into embeds and posts it to Discord."""
@@ -105,8 +61,7 @@ def post_to_discord(data):
         boss_embed = {
             "color": COLOR_BOSS,
             "author": {"name": "🟡 Boosted Boss"},
-            "title": data['boss']['name'],
-            "fields": [{"name": "HP", "value": str(data['boss']['hp']), "inline": True}, {"name": "EXP", "value": str(data['boss']['exp']), "inline": True}]
+            "title": data['boss']['name']
         }
         if data['boss']['image_url']:
             boss_embed["image"] = {"url": data['boss']['image_url']}
@@ -114,8 +69,7 @@ def post_to_discord(data):
         creature_embed = {
             "color": COLOR_CREATURE,
             "author": {"name": "🔵 Boosted Creature"},
-            "title": data['creature']['name'],
-            "fields": [{"name": "HP", "value": str(data['creature']['hp']), "inline": True}, {"name": "EXP", "value": str(data['creature']['exp']), "inline": True}]
+            "title": data['creature']['name']
         }
         if data['creature']['image_url']:
             creature_embed["image"] = {"url": data['creature']['image_url']}
@@ -123,8 +77,15 @@ def post_to_discord(data):
         payload = {"embeds": [boss_embed, creature_embed]}
     
     headers = {"Content-Type": "application/json"}
-    requests.post(DISCORD_WEBHOOK_URL, data=json.dumps(payload), headers=headers)
-    print("Post to Discord complete.")
+    try:
+        response = requests.post(DISCORD_WEBHOOK_URL, data=json.dumps(payload), headers=headers)
+        if 200 <= response.status_code < 300:
+            print(f"Post successful! Discord responded with status code: {response.status_code}")
+        else:
+            print(f"Post FAILED! Discord responded with status code: {response.status_code}")
+            print(f"Response body: {response.text}")
+    except requests.exceptions.RequestException as e:
+        print(f"An error occurred while posting to Discord: {e}")
 
 if __name__ == "__main__":
     boss_name, creature_name = get_boosted_names()
@@ -132,13 +93,10 @@ if __name__ == "__main__":
     
     boss_image_url = build_draptor_image_url(boss_name, is_boss=True)
     creature_image_url = build_draptor_image_url(creature_name, is_boss=False)
-
-    boss_stats = get_stats_from_wiki(boss_name)
-    creature_stats = get_stats_from_wiki(creature_name)
     
     final_data = {
-        "boss": {"name": boss_name, "image_url": boss_image_url, **boss_stats},
-        "creature": {"name": creature_name, "image_url": creature_image_url, **creature_stats}
+        "boss": {"name": boss_name, "image_url": boss_image_url},
+        "creature": {"name": creature_name, "image_url": creature_image_url}
     }
     
     print(f"Final Scraped Data: {final_data}")
