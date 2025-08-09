@@ -1,4 +1,4 @@
-Name: Tibia Daily Scraper
+name: Tibia Daily Scraper
 
 on:
   workflow_dispatch:
