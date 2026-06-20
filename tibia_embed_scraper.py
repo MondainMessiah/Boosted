@@ -3,10 +3,12 @@
 import os
 import requests
 import json
+from urllib.parse import quote
 
 # --- CONFIGURATION ---
 BOSS_API_URL = "https://api.tibiadata.com/v4/boostablebosses"
 CREATURE_API_URL = "https://api.tibiadata.com/v4/creatures"
+WIKI_BASE_URL = "https://tibia.fandom.com/wiki/"
 DISCORD_WEBHOOK_URL = os.getenv("DISCORD_WEBHOOK_URL")
 
 # --- DISCORD EMBED COLORS ---
@@ -28,7 +30,6 @@ def verify_image_url(url):
     """Checks if an image URL is valid by sending a request with browser headers."""
     if not url:
         return False
-    # Added browser headers to prevent TibiaDraptor from blocking the check
     headers = {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
     }
@@ -84,22 +85,26 @@ def post_to_discord(data):
     if data.get("status") == "error":
         payload = { "embeds": [{"color": COLOR_ERROR, "title": "⚠️ Scraper Error", "description": f"Could not retrieve daily info.\nThe API returned an error:\n`{data['message']}`" }] }
     else:
+        # Re-constructing the dynamic Wiki links based on target names
+        boss_wiki_url = f"{WIKI_BASE_URL}{quote(data['boss']['name'].replace(' ', '_'))}"
+        creature_wiki_url = f"{WIKI_BASE_URL}{quote(data['creature']['name'].replace(' ', '_'))}"
+
         boss_embed = {
             "color": COLOR_BOSS,
             "author": {"name": "🟡 Boosted Boss"},
-            "title": data['boss']['name']
+            "title": data['boss']['name'],
+            "url": boss_wiki_url  # Restored clickable link
         }
         if data['boss']['thumb_url']:
-            # Changed from "image" to "thumbnail" to align layout to the right side
             boss_embed["thumbnail"] = {"url": data['boss']['thumb_url']}
 
         creature_embed = {
             "color": COLOR_CREATURE,
             "author": {"name": "🔵 Boosted Creature"},
-            "title": data['creature']['name']
+            "title": data['creature']['name'],
+            "url": creature_wiki_url  # Restored clickable link
         }
         if data['creature']['thumb_url']:
-            # Changed from "image" to "thumbnail" to align layout to the right side
             creature_embed["thumbnail"] = {"url": data['creature']['thumb_url']}
 
         payload = {"embeds": [boss_embed, creature_embed]}
