@@ -3,7 +3,7 @@ name: Tibia Daily Scraper
 on:
   workflow_dispatch:
   schedule:
-    - cron: '15 8 * * *'
+    - cron: '33 8 * * *'
 
 jobs:
   scrape-and-post:
