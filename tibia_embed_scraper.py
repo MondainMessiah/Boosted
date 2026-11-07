@@ -85,7 +85,6 @@ def post_to_discord(data):
     if data.get("status") == "error":
         payload = { "embeds": [{"color": COLOR_ERROR, "title": "⚠️ Scraper Error", "description": f"Could not retrieve daily info.\nThe API returned an error:\n`{data['message']}`" }] }
     else:
-        # Re-constructing the dynamic Wiki links based on target names
         boss_wiki_url = f"{WIKI_BASE_URL}{quote(data['boss']['name'].replace(' ', '_'))}"
         creature_wiki_url = f"{WIKI_BASE_URL}{quote(data['creature']['name'].replace(' ', '_'))}"
 
@@ -93,7 +92,7 @@ def post_to_discord(data):
             "color": COLOR_BOSS,
             "author": {"name": "🟡 Boosted Boss"},
             "title": data['boss']['name'],
-            "url": boss_wiki_url  # Restored clickable link
+            "url": boss_wiki_url
         }
         if data['boss']['thumb_url']:
             boss_embed["thumbnail"] = {"url": data['boss']['thumb_url']}
@@ -102,7 +101,7 @@ def post_to_discord(data):
             "color": COLOR_CREATURE,
             "author": {"name": "🔵 Boosted Creature"},
             "title": data['creature']['name'],
-            "url": creature_wiki_url  # Restored clickable link
+            "url": creature_wiki_url
         }
         if data['creature']['thumb_url']:
             creature_embed["thumbnail"] = {"url": data['creature']['thumb_url']}
