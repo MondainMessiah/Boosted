@@ -92,21 +92,20 @@ def post_to_discord(data):
         boss_wiki_url = f"{WIKI_BASE_URL}{quote(data['boss']['name'].replace(' ', '_'))}"
         creature_wiki_url = f"{WIKI_BASE_URL}{quote(data['creature']['name'].replace(' ', '_'))}"
 
-        # Minimal embeds: category, linked name, and sprite only.
+        # Use a Markdown heading for a stronger name hierarchy while retaining
+        # Discord's right-side thumbnail and the clickable Tibia Wiki link.
         boss_embed = {
             "color": COLOR_BOSS,
-            "author": {"name": "🟡  BOOSTED BOSS"},
-            "title": data['boss']['name'],
-            "url": boss_wiki_url
+            "author": {"name": "🟡  Boosted Boss"},
+            "description": f"# [{data['boss']['name']}]({boss_wiki_url})"
         }
         if data['boss']['thumb_url']:
             boss_embed["thumbnail"] = {"url": data['boss']['thumb_url']}
 
         creature_embed = {
             "color": COLOR_CREATURE,
-            "author": {"name": "🔵  BOOSTED CREATURE"},
-            "title": data['creature']['name'],
-            "url": creature_wiki_url
+            "author": {"name": "🔵  Boosted Creature"},
+            "description": f"# [{data['creature']['name']}]({creature_wiki_url})"
         }
         if data['creature']['thumb_url']:
             creature_embed["thumbnail"] = {"url": data['creature']['thumb_url']}
