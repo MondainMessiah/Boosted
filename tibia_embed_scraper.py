@@ -83,30 +83,42 @@ def post_to_discord(data):
         return
 
     if data.get("status") == "error":
-        payload = { "embeds": [{"color": COLOR_ERROR, "title": "⚠️ Scraper Error", "description": f"Could not retrieve daily info.\nThe API returned an error:\n`{data['message']}`" }] }
+        payload = { "embeds": [{
+            "color": COLOR_ERROR,
+            "author": {"name": "TIBIA NOTIFICATIONS"},
+            "title": "⚠️ Scraper Error",
+            "description": f"Could not retrieve daily info.\nThe API returned an error:\n`{data['message']}`"
+        }] }
     else:
         boss_wiki_url = f"{WIKI_BASE_URL}{quote(data['boss']['name'].replace(' ', '_'))}"
         creature_wiki_url = f"{WIKI_BASE_URL}{quote(data['creature']['name'].replace(' ', '_'))}"
 
+        # Keep the linked names and right-aligned thumbnails, while giving both
+        # embeds a consistent branded footer and clear visual hierarchy.
         boss_embed = {
             "color": COLOR_BOSS,
-            "author": {"name": "🟡 Boosted Boss"},
+            "author": {"name": "🟡  BOOSTED BOSS"},
             "title": data['boss']['name'],
-            "url": boss_wiki_url
+            "url": boss_wiki_url,
+            "footer": {"text": "TIBIA NOTIFICATIONS"}
         }
         if data['boss']['thumb_url']:
             boss_embed["thumbnail"] = {"url": data['boss']['thumb_url']}
 
         creature_embed = {
             "color": COLOR_CREATURE,
-            "author": {"name": "🔵 Boosted Creature"},
+            "author": {"name": "🔵  BOOSTED CREATURE"},
             "title": data['creature']['name'],
-            "url": creature_wiki_url
+            "url": creature_wiki_url,
+            "footer": {"text": "TIBIA NOTIFICATIONS"}
         }
         if data['creature']['thumb_url']:
             creature_embed["thumbnail"] = {"url": data['creature']['thumb_url']}
 
-        payload = {"embeds": [boss_embed, creature_embed]}
+        payload = {
+            "content": "**⚔️ TIBIA NOTIFICATIONS**",
+            "embeds": [boss_embed, creature_embed]
+        }
     
     headers = {"Content-Type": "application/json"}
     try:
